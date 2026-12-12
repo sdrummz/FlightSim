@@ -1,0 +1,10 @@
+{
+  "name": "flightsim",
+  "private": true,
+  "type": "module",
+  "description": "Browser flight simulator",
+  "scripts": {
+    "start": "node tools/serve.js",
+    "test": "node --test"
+  }
+}
