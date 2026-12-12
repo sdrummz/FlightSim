@@ -1,0 +1,573 @@
+---
+name: FlightSim
+overview: Browser flight simulator with a realistic 6-degree-of-freedom flight model, three fidelity modes, a homepage, and free-flight and cross-country modes. Phase 1, the simulation clock and WebGL2 view, is delivered. Remaining phases build the flight model, the visible world, controls, airplanes, and game modes.
+todos:
+  - id: phase-1-repo
+    content: Create the FlightSim project, local git history, and GitHub remote
+    status: completed
+  - id: phase-1-loop
+    content: Add a 120 Hz fixed-step simulation loop with a clamped frame time
+    status: completed
+  - id: phase-1-math
+    content: Add vector and quaternion math with unit tests
+    status: completed
+  - id: phase-1-webgl
+    content: Open a WebGL2 canvas, clear it to a sky color, and show the sim-step counter
+    status: completed
+  - id: phase-1-serve
+    content: Serve ES modules from a local static server and run tests with node --test
+    status: completed
+  - id: phase-2-fall
+    content: Integrate a gravity-only rigid body and pass the free-fall and attitude tests
+    status: pending
+  - id: phase-3-longitudinal
+    content: Add atmosphere, lift, drag, pitching moment, piston thrust, and the trim solver
+    status: pending
+  - id: phase-4-sixdof
+    content: Add lateral coefficients, aileron, rudder, and the three flap settings
+    status: pending
+  - id: phase-5-ground
+    content: Add terrain height, gear springs, brakes, steering, and landing telemetry
+    status: pending
+  - id: phase-6-see
+    content: Draw sky, terrain, runway, trainer mesh, and a chase camera
+    status: pending
+  - id: phase-7-controls
+    content: Implement the keyboard, thrust detents, flaps, gear, trim, cameras, and instruments
+    status: pending
+  - id: phase-8-aircraft
+    content: Add the complex single and light jet, plus arcade and realistic fidelity
+    status: pending
+  - id: phase-9-homepage
+    content: Add the homepage, pause menu, free flight, and cross-country on the built-in world
+    status: pending
+  - id: phase-10-worlds
+    content: Generate seeded worlds, keep recent seeds, and fly them from the homepage
+    status: pending
+  - id: phase-11-wind
+    content: Add session wind, engine and wind audio, and gamepad input
+    status: pending
+isProject: false
+---
+
+# FlightSim engineering plan
+
+This is the working plan for the browser flight simulator in `/Users/scott/Documents/Projects/FlightSim`. The GitHub remote is `git@github.com:sdrummz/FlightSim.git`, and `main` tracks `origin/main`.
+
+The game is cartoonish to look at and serious to fly. Graphics stay simple. The flight model is a genuine rigid-body airplane, and the challenge comes from handling, stall, landing, and airplane type. Difficulty is three ways of evaluating that same model: arcade, normal, and realistic.
+
+A later worker can start from this file alone. Phase 1 is done. The next implementation phase is Phase 2.
+
+## What Phase 1 delivered
+
+Phase 1 is the foundation: an empty game that ticks. The implementation notes called this first slice Phase 0. This plan numbers that delivered slice as Phase 1, matching the request to mark phase 1 completed.
+
+Delivered on `main`:
+
+- A local git repository in `Documents/Projects/FlightSim`, pushed to `github.com/sdrummz/FlightSim`. The GitHub repository had started with its own empty history (a README that was then deleted). Those commits were merged so the local work and the remote share one `main`.
+- `index.html`: a full-window canvas and a module script.
+- `src/loop.js`: `requestAnimationFrame`, frame time clamped to 0.1 s, fixed steps of 1/120 s, leftover time carried to the next frame. The simulation step is still empty. The step counter advances.
+- `src/main.js`: a WebGL2 context, resized to the canvas, cleared to a sky color. If WebGL2 is missing, the page shows a plain message. A status line shows `sim steps` and that count increases while the page runs.
+- `src/math/vec3.js`: add, subtract, scale, dot, cross, length, normalize.
+- `src/math/quat.js`: identity, normalize, multiply, axis-angle, rotate, conjugate. Quaternions are Hamilton products, scalar first.
+- `tools/serve.js`: a local static server with no dependencies, bound to `127.0.0.1:8080`. ES modules need this server. Opening the file directly will not load them.
+- `package.json`: `"type": "module"`, `npm test` runs `node --test`, `npm start` runs the server. There are no runtime or development packages.
+- `test/math.test.js`: right-hand cross product, normalize, a +90° rotation about Y taking +X to −Z, and a unit norm after multiply.
+- `test/loop.test.js`: one fixed step, a stalled frame clamped before stepping, and leftover time carried forward.
+- Seven tests passed when this slice was checked. The page was opened at `http://127.0.0.1:8080` and the step counter advanced.
+- `README.md` describes how to run the tests and the server.
+
+Not delivered yet: flight state, gravity, atmosphere, aerodynamics, terrain, instruments, the homepage, and controls.
+
+## Decisions
+
+**Simulation.** Double precision, flat earth, north-east-down. Body axes are x forward, y right, z down. Internal units are SI: meters, seconds, newtons, kilograms, radians. The panel shows knots, feet, feet per minute, and degrees. Flight-model numbers stay float64. The renderer subtracts a double-precision camera origin before uploading float32 positions, so the airplane does not jitter as it flies away from the world origin. The origin recenters when the aircraft is far from it.
+
+**Graphics.** A purpose-built WebGL2 renderer. The scene is a fixed set of meshes: sky, terrain, water, runways, one airplane. Physics stays on the CPU. `draw(simState)` is the seam, which leaves room for a WebGPU backend later without touching the flight model. The art style is simple, and the hard part of the project is the flight model, so the draw code lives in the repo. Three.js is not used.
+
+**Stack.** ES modules, no bundler, no runtime packages. Vectors, quaternions, and matrices live in `src/math` and are checked by tests. Tests use Node's built-in runner. Instruments are a 2D canvas over the WebGL view. Engine and wind sounds come from the Web Audio API, with no audio files. Do not add npm dependencies. Build small local utilities instead.
+
+**World.** A fictional region about 200 nautical miles across, produced by a height function plus airport records. The built-in world is a fixed seed plus a hand-checked airport layout. A generated world uses the same record shape. The simulator only asks the world for height at a point and for runway records, so real airport data can replace these records later.
+
+**First playable.** One airplane, normal physics, free flight, a visible world, and a real takeoff and landing. Arcade, realistic, the other airplanes, the homepage flow, and cross-country are added on that core.
+
+**Out of scope until that is fun.** Multiplayer, ATC, weather radar, icing, failures beyond an overstress or crash message, a glass cockpit, VR, and phone touch controls.
+
+**Later, only after the Phase 11 flight is worth practicing.** Dryden turbulence in realistic mode, another airplane (a glider is the cleanest next lesson), a mouse yoke, and a simple navigation sketch. Real airport coordinates can drop into the same airport records. A WebGPU renderer is a swap behind `draw`, and only after the WebGL2 scene is pleasant.
+
+## Architecture
+
+```mermaid
+flowchart TD
+  home[Homepage] --> session[Session]
+  keys[Keyboard and gamepad] --> session
+  session --> sim[Flight step 120 Hz]
+  world[Terrain and runways] --> sim
+  sim --> session
+  session --> gl[WebGL2 scene]
+  session --> panel[Instrument canvas]
+  session --> audio[Web Audio]
+```
+
+One frame does no physics of its own. It only spends accumulated time in fixed steps. `src/loop.js` already does that accumulation.
+
+```mermaid
+flowchart LR
+  frame[Animation frame] --> acc[Accumulator]
+  acc --> step[Step 1/120 s]
+  step --> deriv[Forces and moments]
+  deriv --> integ[Integrate rigid body]
+  integ --> step
+  step --> draw[Render and panel]
+```
+
+Intended module layout. Files that exist today are `index.html`, `src/main.js`, `src/loop.js`, `src/math/vec3.js`, `src/math/quat.js`, `tools/serve.js`, and the tests.
+
+```text
+index.html
+src/main.js
+src/loop.js
+src/math/vec3.js
+src/math/quat.js
+src/math/mat3.js
+src/sim/atmosphere.js
+src/sim/aero.js
+src/sim/propulsion.js
+src/sim/ground.js
+src/sim/eom.js
+src/sim/integrate.js
+src/sim/trim.js
+src/sim/fidelity.js
+src/aircraft/trainer.js
+src/aircraft/complex.js
+src/aircraft/jet.js
+src/world/terrain.js
+src/world/airports.js
+src/world/generate.js
+src/game/session.js
+src/game/free-flight.js
+src/game/cross-country.js
+src/game/landing.js
+src/render/context.js
+src/render/scene.js
+src/render/camera.js
+src/input/keyboard.js
+src/input/gamepad.js
+src/ui/menu.js
+src/ui/instruments.js
+src/audio/synth.js
+test/*.test.js
+```
+
+`eom.js` starts with a short conventions comment: frame names, quaternion meaning, and control signs. Later bugs tend to be a broken convention.
+
+## Flight model
+
+State:
+
+- Position in NED, meters, relative to the double-precision origin
+- Velocity in body axes, m/s
+- Attitude quaternion that rotates body vectors into NED
+- Angular velocity in body axes, rad/s, as roll p, pitch q, yaw r
+- Control positions, throttle detent, flaps, brakes, elevator trim
+- Fuel mass, engine spool or RPM
+
+The derivative is a pure function: `deriv(state, inputs, world) → rates`. Tests call it directly.
+
+**Atmosphere.** International Standard Atmosphere through the tropopause at 11 km. Sea-level density is 1.225 kg/m³. Temperature, pressure, and density are functions of geometric altitude. Wind is a steady NED vector on the session. Turbulence waits until after the flight is worth practicing, and then only in realistic mode.
+
+**Airflow.** Subtract wind, rotate into body axes, then:
+
+- Airspeed `V`
+- Angle of attack `α = atan2(w, u)`
+- Sideslip `β = atan2(v, hypot(u, w))`
+- Dynamic pressure `q̄ = ½ ρ V²`
+
+**Coefficients.** Longitudinal forces and moments are implemented and trimmed before any lateral code is added.
+
+Lift, drag, and side force use wind-axis coefficients. Body-axis forces, with x forward and z down, are:
+
+```text
+X =  L sin α − D cos α
+Y =  Y_side
+Z = −L cos α − D sin α
+```
+
+At `α = 0` this is `X = −D` and `Z = −L`. A unit test locks that in.
+
+Coefficient set for normal mode:
+
+```text
+CL = CL0 + CLα·α + CLδe·δe + CLδf·δf + CLq·q̂
+CD = CD0 + K·CL² + CD_flap + CD_gear
+CY = CYβ·β + CYδr·δr
+
+Cl = Clβ·β + Clδa·δa + Clδr·δr + Clp·p̂ + Clr·r̂
+Cm = Cm0 + Cmα·α + Cmδe·δe + Cmδf·δf + Cmq·q̂
+Cn = Cnβ·β + Cnδa·δa + Cnδr·δr + Cnp·p̂ + Cnr·r̂
+
+p̂ = p·b / (2V),   q̂ = q·c̄ / (2V),   r̂ = r·b / (2V)
+```
+
+`S`, `b`, and `c̄` are wing area, span, and mean chord. Moments are `q̄ S b Cl`, `q̄ S c̄ Cm`, and `q̄ S b Cn`.
+
+**Control signs, stored as pilot intent.** Positive pitch command is stick back, or W, and must pitch the nose up. Positive roll command is stick right, or D, and must roll right. Positive rudder, or E, must yaw the nose right. Textbook surface-deflection signs stay out of the data files. A one-second control pulse test checks each axis.
+
+**Stall.** `CL` is linear up to `α_stall`, then falls off over about 8° while `CD` rises sharply. Pitching moment stays nose-down after the break so the trainer recovers if the pilot unloads and reduces angle of attack. Arcade mode replaces the break with a smooth clamp and extra pitch damping.
+
+**Ground effect.** Only induced drag and a small lift increment, and only in normal and realistic mode. The factor approaches 1 above about one wingspan and is clearly helpful in the last few feet. A test checks both ends.
+
+**Propulsion.**
+
+- Piston: static thrust at zero speed, fading toward cruise, scaled by density ratio to about the 0.7 power. `Power / V` is not used, because it blows up at standstill.
+- Jet: thrust scaled by density, with a spool lag of about 1.5–2 s between the commanded detent and delivered thrust, in realistic mode.
+- Detent `k`, from 0 through 10, commands `k / 10` of that engine's maximum. Detent 0 is zero thrust in every difficulty.
+
+**Gravity and integration.** Gravity in NED is `(0, 0, +mg)`. The flat-earth body equations are:
+
+```text
+V̇ = F/m − ω × V + g_body
+ω̇ = I⁻¹ (M − ω × Iω)
+q̇ = ½ q ⊗ ω
+ṗos = R(q) · V
+```
+
+Fixed step is 1/120 s. Normal and arcade use semi-implicit Euler. Realistic uses Heun (RK2) on the same derivative. Frame time is already clamped in `consumeSteps`. Angular velocity is updated, then velocity uses the new rates, then the quaternion and position use the new velocity. The quaternion is normalized every step.
+
+**Quaternion check.** Identity attitude, pure positive pitch rate, held until the integral is 10°. The nose must rise. The same test for positive yaw must increase heading from north toward east. The norm stays 1. Phase 1 already checks a +90° rotation about Y and a unit norm after multiply.
+
+**Gear.** Three wheels, positions in body axes. Each wheel is a vertical spring-damper against the terrain height. Pick stiffness so a parked airplane sits about 5–10 cm into the springs, and pick damping near critical so it does not pogo. Wheel forces are applied at the wheel, so rotation on takeoff and roll in a crosswind fall out of the same model. Brakes add longitudinal friction. Nosewheel steering follows the rudder at taxi speed. Weight-on-wheels is a spring force above a small threshold, and it drives the takeoff and landing logic.
+
+Crash rules: wing contact with the ground, a descent rate past the gear limit, or load factor past the published envelope. Arcade widens those limits.
+
+**Trim solver.** `trim.js` is both a test tool and the airborne spawn. For wings-level flight at a target speed it solves angle of attack and elevator so lift balances weight and pitching moment is zero, then picks the thrust detent nearest the thrust that holds that speed. If a new airplane cannot trim, its numbers are wrong and it does not ship.
+
+## Fidelity modes
+
+One integrator. The mode only changes which terms are added and how hard the limits are. Difficulty is chosen on the homepage and held for the whole flight. The pause menu can show it. It does not change in the air.
+
+| | Arcade | Normal | Realistic |
+|---|---|---|---|
+| Stall | Soft clamp, extra pitch damping | Break and drag rise | Same, plus a clearer nose-down break |
+| Coordination | Sideslip pulled back toward 0 | Pilot's job | Pilot's job, plus adverse yaw |
+| Prop | Thrust along body x | Thrust along body x | Torque, P-factor, slipstream, gyroscopics |
+| Ground | Forgiving gear, wide limits | Spring-damper gear | Same, plus crosswind weathervane |
+| Engine | Detent responds immediately, weak density loss | Density-scaled thrust | Jet spool lag behind the detent |
+| Envelope | Hard to overstress | Stall horn, overspeed warning | Overspeed and over-G end the flight |
+| Landing grades | Wide | Moderate | Tight; a short or high runway can be a bad choice |
+
+Arcade is still the same airplane. It is a gentler evaluation of the same forces, so handling differences between types remain.
+
+## Airplanes
+
+Data files, not subclasses. A new airplane is a new object that passes the same tests. Numbers below are calibration targets from commonly published performance, not a copied handbook. Inertias start as estimates and are adjusted until the response times feel right.
+
+| | Trainer | Complex single | Light jet |
+|---|---|---|---|
+| Role | Docile, slow, obvious stall | Slippery, less forgiving | Energy management, lag |
+| Gross mass | about 1110 kg | about 1450 kg | about 4600 kg |
+| Stall, clean | about 53 KCAS | about 62 KCAS | about 95 KCAS |
+| Stall, landing flaps | about 48 KCAS | about 55 KCAS | about 85 KCAS |
+| Cruise | about 120 KTAS near 8,000 ft | about 165 KTAS | about 340 KTAS |
+| Climb | about 700 ft/min | about 1,000 ft/min | about 3,000 ft/min |
+| Gear | Fixed; G does nothing | Retractable | Retractable |
+| Flaps | clean, takeoff, landing | clean, takeoff, landing | clean, takeoff, landing, plus speedbrake |
+| Power | Piston, quick response | Piston, constant-speed treated as automatic in v1 | Jet with spool lag |
+
+Each airplane defines three flap settings and no others:
+
+```js
+flaps: {
+  clean:   { cl: 0, cd: 0, cm: 0 },
+  takeoff: { cl, cd, cm },
+  landing: { cl, cd, cm }
+}
+```
+
+Clean is the default. Takeoff flaps add a modest lift increment and a little drag. Landing flaps add the large lift and drag increments used to hit the landing-configuration stall speed. Changing flaps changes the pitching moment, so the airplane needs a retrim.
+
+Tuning order for each airplane:
+
+1. `CLmax` from the stall-speed target: `Vs = sqrt(2W / (ρ S CLmax))`.
+2. `CLα` from a lifting-line estimate, then confirm the trim angle of attack is a few degrees in cruise.
+3. `CD0` and induced-drag factor so cruise thrust and lift-to-drag match the cruise target.
+4. `Cmα` negative. Static margin is looser on the jet than on the trainer. A pitch pulse must return toward trim.
+5. Pitch damping `Cmq` so the short-period motion dies in about a second on the trainer and does not oscillate forever.
+6. Lateral derivatives until the roll and yaw signs are correct, adverse yaw is mild in normal mode, and the nose settles after a rudder kick.
+7. Thrust until takeoff roll and climb rate are in the right neighborhood. Order of magnitude is the bar.
+
+Phugoid check, independent of most coefficients: period is about `π √2 · V / g`. At 60 m/s that is roughly 27 seconds. If the long-period motion is wildly different, lift and drag versus speed are wrong.
+
+## Homepage
+
+The game opens on a homepage and stays there until Start. The WebGL view and the instrument panel are created underneath and hidden. Returning from a flight shows the same page with the last choices still filled in.
+
+The player picks four things, then a mode-specific option:
+
+| Choice | Options |
+|---|---|
+| Game mode | Free flight, Cross country |
+| Difficulty | Arcade, Normal, Realistic |
+| Airplane | Trainer, Complex single, Light jet |
+| World | Built-in world, a recent generated world, or Generate new world |
+
+Free flight then asks for the spawn airport and either **On the runway** or **Airborne, trimmed**. Cross country asks for a departure airport and a destination airport, which must be different. Start stays disabled until those are valid.
+
+Generate new world builds a world immediately, selects it, and shows a briefing list: seed, airport names, elevations, runway headings, runway lengths, and the distance between airports. The same seed always rebuilds the same world. Recent seeds are kept in `localStorage`, about eight of them, so a world can be selected again. The built-in world is a fixed seed plus a hand-checked airport layout, stored in the same record shape.
+
+A controls list is on the homepage and inside the pause menu.
+
+```mermaid
+flowchart TD
+  home[Homepage] --> start[Start flight]
+  start --> fly[Flying]
+  fly --> pause[Pause menu]
+  pause --> fly
+  pause --> home
+  fly --> report[Landing or crash report]
+  report --> home
+  report --> start
+```
+
+**Pause menu, key P.** The simulation and the audio clock stop, and frame time is not allowed to pile up underneath the menu. The menu shows the current mode, difficulty, airplane, and world, plus Resume, Restart, and Homepage. Restart uses the same choices. Homepage discards the flight and returns with those choices still selected. P resumes, and so does Resume. While this menu is up, the flight keys do nothing.
+
+The end-of-flight card shows the landing report or the crash reason, then Retry and Homepage.
+
+## Keyboard
+
+Attitude keys are held. Throttle, flaps, gear, trim, camera, and pause are sticky.
+
+Roll is A and D. F stays on flaps, because that key cycles clean, takeoff, and landing. The earlier draft that put roll on A and F is superseded by this table.
+
+| Action | Key | Behavior |
+|---|---|---|
+| Roll left | A | Holds toward full left roll, springs back to center on release |
+| Roll right | D | Holds toward full right roll, springs back on release |
+| Pitch up | W | Nose up, springs back on release |
+| Pitch down | S | Nose down, springs back on release |
+| Rudder left | Q | Springs back on release |
+| Rudder right | E | Springs back on release |
+| Flaps | F | Clean, then takeoff, then landing, then clean again |
+| Gear | G | Toggles down and up |
+| Thrust up | Up arrow | One detent per tap, or by holding |
+| Thrust down | Down arrow | One detent per tap, or by holding |
+| Trim nose up | `[` | Sticky |
+| Trim nose down | `]` | Sticky |
+| Camera | C | Third person, then cockpit, then third person |
+| Pause | P | Opens or closes the pause menu |
+
+If both keys in a pair are held (A and D, W and S, Q and E, Up and Down), that axis does not move.
+
+Surface commands move toward ±1 at about 2.5 units per second, so full deflection takes about 0.4 seconds, and spring back to center a little faster. The same rates apply in every difficulty. What changes between difficulties is the airplane's response. The browser's own key-repeat is ignored. The sim steps inputs from keydown and keyup on the simulation clock, and the arrow keys do not scroll the page.
+
+The instrument panel shows thrust as **0–10**, flaps as **CLEAN**, **T/O**, or **LAND**, and gear as **DOWN** or **UP**. Airspeed stays a separate instrument. The arrows set thrust. They do not set speed. Speed is whatever the airplane does with that thrust, its attitude, and the air.
+
+**Thrust lever.** Eleven detents, 0 through 10. Detent 10 is maximum thrust command. Detent 0 is zero thrust. A tap moves one detent. Holding moves one detent immediately, then one more every 0.12 seconds of sim time. Ten taps from the bottom reach maximum thrust.
+
+A runway start, including every cross-country departure, begins at detent 0, flaps clean, brakes set, gear down. An airborne free-flight start is the exception: the trim solver picks the detent nearest the thrust that holds the spawn speed, and the homepage labels that option **Airborne, trimmed**. The lever still only moves in those same steps.
+
+Jet spool lag still applies in realistic mode. The detent moves immediately, and delivered thrust catches up.
+
+**Flaps.** Each press moves clean → takeoff → landing → clean.
+
+**Gear.** G toggles the gear. Retractable airplanes spawn gear-down on the runway and gear-up when the start is airborne and trimmed. The trainer's gear is fixed, so G does nothing to it. Extended gear adds drag.
+
+**Camera.** The flight starts in third person. C switches between that chase camera and the cockpit camera. There is no third camera on this key.
+
+Gamepad, when it is added, drives these same actions: the left stick is roll and pitch, bumpers are rudder, and the triggers step the same 0–10 thrust lever.
+
+## Worlds
+
+A world is a seed, a terrain-parameter set, and airport records. The simulator only asks for height at a point and for those records.
+
+Terrain height is a pure function: a few summed hills, then blended flat inside each airport's pad so every runway is level. Chunks are regenerated around the camera. Nothing is loaded from an image.
+
+Each airport record: id, name, elevation, position, and one or more runways (heading, length, width, surface).
+
+The built-in world is the hand-checked region used by takeoff, landing, and navigation tests. It has four airports: one long and near sea level, one short, one high, and runway headings spread far enough apart that one wind is a crosswind somewhere.
+
+Generate new world uses a small seeded generator in the repo, with no noise library:
+
+1. Seed a local random-number generator.
+2. Build the height function from a handful of seeded sine hills.
+3. Place four airports by rejection sampling, 15 to 80 nautical miles apart, inside a region of about 200 nautical miles.
+4. Give them roles the seed cannot skip: one runway at least 5,000 feet, one runway at most 3,000 feet, elevations that differ by at least 2,000 feet, and headings that are not all within 20° of each other.
+5. Stamp a flat airport pad into the height function so every runway is level.
+6. Name the world and the airports from syllable lists stored in the repo, and show the seed.
+
+The briefing can warn when the chosen airplane's takeoff distance is a poor match for the chosen runway, especially the light jet on the short or high runway in realistic mode. The player can still start.
+
+## Sessions and landing
+
+**Free flight.** The homepage picks airplane, difficulty, world, airport, and runway start or airborne start. No score. Reset from the pause menu returns to the same spawn. The airborne spawn comes from the trim solver.
+
+**Cross country.** Starts on the departure runway at thrust 0, flaps clean, brakes set, gear down.
+
+```mermaid
+stateDiagram-v2
+  [*] --> Briefing
+  Briefing --> Flying
+  Flying --> Landed
+  Flying --> Crashed
+  Landed --> Briefing
+  Crashed --> Briefing
+```
+
+Briefing shows departure, destination, runway heading, distance, estimated time at cruise, wind (direction the wind is from, and speed), and fuel. The panel shows bearing and distance to the destination. The approach gate is inside 5 nm, below the gate altitude, and within 30° of the landing runway. Touchdown is judged on the first main-gear contact.
+
+Landing report:
+
+- Centerline offset
+- Heading error
+- Descent rate
+- Airspeed versus 1.3 times landing-configuration stall speed
+- Nosewheel-first contact
+- Runway remaining
+
+Arcade turns that into a 0–100 score with wide bands. Normal shows the numbers and a clear pass or fail. Realistic fails the flight on a hard landing, a runway excursion, or a stall on short final. A go-around is always available: add power, climb, and the approach gate resets.
+
+Fuel mass is part of the weight. Center of gravity stays fixed in v1. Arcade and normal can turn fuel burn off. Realistic cross-country uses a burn rate tied to power, with a reserve checked on the homepage briefing.
+
+## What the player sees
+
+The world can look like a cartoon and still read as an airplane: flat-shaded colors, a gradient sky shader, fog with distance, a blob shadow, runway paint in the shader, and an airplane built from a few tapered boxes and wing panels. A spinning prop disc is enough. No texture files are required for v1. Lighting is one directional sun plus a hemisphere of ambient light.
+
+Cameras: spring-damped chase, and cockpit at the pilot eye position, with nose geometry hidden or clipped. C cycles those two. A fixed tower view is not on this key.
+
+The panel is one 2D canvas along the bottom: attitude indicator, airspeed, altimeter, vertical speed, heading, slip ball, thrust 0–10, flap name, gear, and a stall light. Attitude and the slip ball matter more than decorating the rest. The attitude indicator uses pitch and bank from the quaternion. Stall is also a tone.
+
+## Remaining phases
+
+Do these in order. Do not start a phase until the previous exit checks pass. Draw numbers on the screen before drawing the world, so a bad force is obvious. Use the built-in world for Phases 2 through 9. Debug keys are fine until Phase 7. The homepage replaces them in Phase 9.
+
+### Phase 2 — A brick that falls
+
+- State object and NED/body conversions.
+- Gravity only. No aero.
+- Semi-implicit integrator.
+
+Exit: from rest, altitude loss matches `½ g t²` within a fraction of a percent after 2 seconds. A pitched brick keeps its attitude while it falls. A pitched brick with an angular rate matches the quaternion check in the world. Identity attitude with a pure positive pitch rate, held to 10°, raises the nose. Positive yaw increases heading from north toward east. The quaternion norm stays 1.
+
+### Phase 3 — Longitudinal flight and trim
+
+- ISA module, with tests at sea level and at 5,000 ft (density ratio about 0.86).
+- Lift, drag, and pitching moment. Elevator included. No roll or yaw yet.
+- Crude piston thrust, commanded by the 0–10 detent once controls exist. Until Phase 7, a debug thrust value is enough.
+- Trim solver.
+- A text overlay: airspeed, altitude, vertical speed, angle of attack, pitch, elevator.
+
+Exit: the trainer holds a trimmed cruise within about 5% of the target speed and does not slowly pitch off. Idle from cruise descends. A pitch pulse returns toward the trim attitude. Stall speed in a slow level deceleration is within about 3 knots of the target. Phugoid period is in the neighborhood of `π √2 · V / g`. Force direction at zero angle of attack matches `X = −D` and `Z = −L`.
+
+### Phase 4 — All six degrees of freedom
+
+- Lateral coefficients, aileron, rudder.
+- The three flap settings, with increments to lift, drag, and moment.
+- Fidelity flags exist, but only normal is tuned.
+
+Exit: a right roll command rolls right, a nose-up command raises the nose, and a right rudder command yaws right. Releasing controls from a sideslip returns toward wings-level. Landing flaps lower the stall speed and pitch the nose in the direction the moment coefficient says. The trim solver still finds a landing-configuration trim. A flap-cycle test checks order and the matching lift increment.
+
+### Phase 5 — Takeoff and landing, still with numbers
+
+- Terrain height function and one flat runway on the built-in world.
+- Three gear springs, brakes, nosewheel steering.
+- Weight-on-wheels, liftoff, and the landing report computed from telemetry.
+- Crash when descent rate or wing strike exceeds the limit.
+
+Exit: parked on the runway, the airplane settles and stays put, and total normal force matches weight. Full power, brakes released, rotation, liftoff, and the ground roll is in the right neighborhood for the trainer. A stabilized approach can be flown from the numbers alone, and the landing report fills in. A deliberate 2,000 ft/min arrival is a crash. Releasing brakes with idle power does not roll the airplane through the terrain.
+
+### Phase 6 — See the airplane
+
+- Shader for a sky gradient from view direction and altitude.
+- Terrain mesh from the height function, colored by height and slope. Fog in the fragment shader.
+- Runway quad aligned with the runway heading, centerline in the shader.
+- Trainer mesh from code-built panels. Chase camera damped behind the velocity vector, looking slightly ahead of the nose.
+- Render origin rebasing.
+
+Exit: the Phase 5 airplane can be flown visually, the airport can be left until it is a speck, and the airplane can come back without the mesh shaking. The horizon banks with the airplane. The runway points down its true heading.
+
+### Phase 7 — This keyboard, and flight by feel
+
+- Implement the key table, sim-time repeats, the 0–10 thrust lever, the three-step flap cycle, gear toggle, trim, and C between third person and cockpit.
+- Instrument canvas listed above, driven only by sim state.
+- Panel labels for thrust, flaps, and gear.
+- Stall horn via Web Audio.
+- Cockpit camera.
+- P freezes the sim. The full pause menu can wait for Phase 9.
+
+Exit: from a runway start at thrust 0 and clean flaps, ten taps of Up reach maximum thrust, holding Up walks the same eleven detents, and Down returns to 0. F cycles clean, takeoff, landing, and back to clean. W raises the nose and releases back to center. A and D roll and release. Q and E yaw and release. C switches views both ways. A person who was not watching the debug numbers can take off, fly a box pattern, and land the trainer using the panel. Pause freezes both sim time and sound. A thrust-detent test covers 0 to 10 and back.
+
+### Phase 8 — Three airplanes and three difficulties
+
+- Add the complex single and the light jet as data. Run the same trim, stall, sign, and takeoff checks against their own targets. Landing-flap stall speeds come from the landing setting.
+- Implement arcade and realistic as switches in the force build: soft stall and coordination assist; then prop effects, jet spool, tighter crash limits.
+- Spawn through the trim solver whenever the start is airborne.
+
+Exit: the same takeoff is obviously different in the three airplanes. Arcade is easier to land and will not depart into a spin from mild mishandling. Realistic jet thrust lags the detent. A prop-torque check shows roll from power at low speed on the ground in realistic mode only. The trainer ignores G.
+
+### Phase 9 — Homepage, pause menu, both game modes
+
+- Build the homepage and the pause menu described above, wired to the built-in world.
+- Generate can be visible and disabled until Phase 10, with its place in the layout already reserved.
+- Session object owns spawn, wind, fuel policy, and the state machine.
+- Free flight: runway start and airborne start, reset, change airplane.
+- Cross-country: pick two airports, briefing, bearing and distance, approach gate, landing report, go-around, return through the report card.
+- Both modes start only from the homepage.
+
+Exit: a flight cannot begin with a missing choice or with the same airport twice. P opens the pause menu, Resume continues without a time jump, and Homepage returns with the selections kept. Retry on the report starts the same flight. A short cross-country can be completed, and the landing report matches the telemetry. Crashing shows the reason. Changing difficulty on the homepage does not leak state from the previous flight. Free flight has no win state and can be reset cleanly.
+
+### Phase 10 — Generated worlds
+
+- Seeded terrain, four constrained airports, names, the seed on the homepage, and `localStorage` history.
+- The built-in seed stays the automated-test world.
+
+Exit: the same seed produces the same airports and the same height samples. A generated world always contains the long runway, the short runway, the elevation split, and differing headings. The homepage can generate one, fly a cross-country on it, return, and fly that seed again.
+
+### Phase 11 — Wind, sound, gamepad
+
+- Session wind entered on the briefing and shown on the panel. Wind affects the airborne airplane and the approach.
+- The other built-in airports, including the high-elevation one, if they are not already present.
+- Retractable gear drag and speedbrake on the jet.
+- Gamepad mapping onto the same actions and the same thrust detents.
+- Engine and wind synth tied to RPM, throttle, and airspeed.
+- A short `PHYSICS.md` that repeats the axis conventions, the pilot-intent control signs, and the tuning checklist so the next airplane does not restart the argument.
+
+Exit: with a crosswind set, a normal-mode landing needs a deliberate slip or crab. The high airport makes the realistic trainer's takeoff roll clearly longer. Gamepad and keyboard fly the same 0–10 thrust lever. Sound starts and stops with the session.
+
+## How to know the physics are real
+
+Automated, as each phase lands:
+
+- ISA density at two altitudes
+- Quaternion kinematics and norm
+- Free-fall distance
+- Force direction at zero alpha
+- Sign of pitch, roll, and yaw controls
+- Trimmed cruise speed and a recoverable pitch pulse
+- Stall speed within 3 knots
+- Parked gear force equals weight
+- Phugoid period in the right band
+- Flap cycle order and the matching lift increment
+- Thrust detents from 0 to 10 and back
+- A world seed that rebuilds identical airport positions
+
+Played, once Phase 7 exists, and again after each airplane:
+
+- Taxi a straight line, stop, turn with rudder
+- Normal takeoff, and a takeoff with flaps
+- Climb, level-off, and slow flight near the stall horn
+- Stall and recovery
+- Power-off glide toward a known field
+- A landing worth accepting, and one worth going around from
+- A botched landing that the crash logic actually catches
+- A runway start at thrust 0, flaps selected by hand, a box pattern, and a landing on the panel
+
+When a handling change is only visible in a graph and a pilot cannot feel it, leave it out.
+
+## How to run what exists
+
+```bash
+npm test
+npm start
+```
+
+Then open `http://127.0.0.1:8080`. Node is available through nvm; the checked version was 24.13.1. Commit finished phases with a message that says what the phase made true. Push `main` when a phase is complete.
