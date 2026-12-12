@@ -1,6 +1,6 @@
 ---
 name: FlightSim
-overview: Browser flight simulator with a realistic 6-degree-of-freedom flight model, three fidelity modes, a homepage, and free-flight and cross-country modes. Phase 1, the simulation clock and WebGL2 view, is delivered. Remaining phases build the flight model, the visible world, controls, airplanes, and game modes.
+overview: Browser flight simulator with a realistic 6-degree-of-freedom flight model, three fidelity modes, a homepage, and free-flight and cross-country modes. Phases 1 and 2 are delivered: the simulation clock, the WebGL2 view, and a gravity-only rigid body. Remaining phases build aerodynamic flight, the visible world, controls, airplanes, and game modes.
 todos:
   - id: phase-1-repo
     content: Create the FlightSim project, local git history, and GitHub remote
@@ -19,7 +19,7 @@ todos:
     status: completed
   - id: phase-2-fall
     content: Integrate a gravity-only rigid body and pass the free-fall and attitude tests
-    status: pending
+    status: completed
   - id: phase-3-longitudinal
     content: Add atmosphere, lift, drag, pitching moment, piston thrust, and the trim solver
     status: pending
@@ -56,7 +56,7 @@ This is the working plan for the browser flight simulator in `/Users/scott/Docum
 
 The game is cartoonish to look at and serious to fly. Graphics stay simple. The flight model is a genuine rigid-body airplane, and the challenge comes from handling, stall, landing, and airplane type. Difficulty is three ways of evaluating that same model: arcade, normal, and realistic.
 
-A later worker can start from this file alone. Phase 1 is done. The next implementation phase is Phase 2.
+A later worker can start from this file alone. Phases 1 and 2 are done. The next implementation phase is Phase 3.
 
 ## What Phase 1 delivered
 
@@ -77,7 +77,20 @@ Delivered on `main`:
 - Seven tests passed when this slice was checked. The page was opened at `http://127.0.0.1:8080` and the step counter advanced.
 - `README.md` describes how to run the tests and the server.
 
-Not delivered yet: flight state, gravity, atmosphere, aerodynamics, terrain, instruments, the homepage, and controls.
+Not delivered yet: atmosphere, aerodynamics, terrain, instruments, the homepage, and controls.
+
+## What Phase 2 delivered
+
+Phase 2 is a brick that falls. Gravity is the only force. There is no aerodynamics.
+
+- `src/sim/state.js`: position in NED meters, body velocity, attitude quaternion, body rates, mass, and diagonal inertia.
+- `src/sim/frames.js`: body-to-NED and NED-to-body conversions, altitude, pitch, and heading. Altitude is the negation of the down position. Heading is zero at north and increases toward east. Pitch is positive when the nose is above the horizon.
+- `src/sim/eom.js`: conventions comment, gravity `(0, 0, +g)` in NED, and a pure derivative. Forces other than gravity stay zero.
+- `src/sim/integrate.js`: semi-implicit Euler at the fixed step. Angular velocity updates first, velocity uses the new rates, then the quaternion and position use the new velocity. The quaternion is normalized every step.
+- `src/main.js` steps the brick and writes altitude, altitude lost, `½ g t²`, pitch, heading, and the quaternion norm on the page. The drop restarts every 4 seconds of simulation time.
+- `test/fall.test.js`: frame round trip, free fall from rest for 2 seconds within a fraction of a percent of `½ g t²`, a pitched brick that keeps its attitude, a pitched brick with pitch rate that matches the same attitude integration, identity attitude with positive pitch rate raising the nose to 10°, positive yaw increasing heading from north toward east, and a unit quaternion norm.
+- Inertia is the diagonal body tensor. A pure pitch or yaw rate stays constant, which is the case the quaternion check holds.
+- The position step rotates the new body velocity by the attitude after that step's quaternion update.
 
 ## Decisions
 
@@ -121,7 +134,7 @@ flowchart LR
   step --> draw[Render and panel]
 ```
 
-Intended module layout. Files that exist today are `index.html`, `src/main.js`, `src/loop.js`, `src/math/vec3.js`, `src/math/quat.js`, `tools/serve.js`, and the tests.
+Intended module layout. Files that exist today are `index.html`, `src/main.js`, `src/loop.js`, `src/math/vec3.js`, `src/math/quat.js`, `src/sim/state.js`, `src/sim/frames.js`, `src/sim/eom.js`, `src/sim/integrate.js`, `tools/serve.js`, and the tests.
 
 ```text
 index.html
@@ -441,6 +454,8 @@ The panel is one 2D canvas along the bottom: attitude indicator, airspeed, altim
 Do these in order. Do not start a phase until the previous exit checks pass. Draw numbers on the screen before drawing the world, so a bad force is obvious. Use the built-in world for Phases 2 through 9. Debug keys are fine until Phase 7. The homepage replaces them in Phase 9.
 
 ### Phase 2 — A brick that falls
+
+Completed. State, NED/body conversions, gravity-only dynamics, and the semi-implicit integrator are in place. The free-fall and attitude exit checks pass.
 
 - State object and NED/body conversions.
 - Gravity only. No aero.
