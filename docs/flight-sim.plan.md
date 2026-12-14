@@ -732,6 +732,10 @@ Seeded worlds keep the same four random hill terms, so airport placement does no
 
 A north-up map sits in the bottom right of the flight view, above the panel. It draws the terrain between the world's airports and marks each runway, so the fields stay visible while you fly. The airplane is a heading arrow. On a cross-country the destination runway is picked out in yellow.
 
+## Follow-on: engine sound
+
+The engine tone is still synthesized, with no audio files. A piston is an exhaust pulse at the four-cylinder firing rate, a sub-harmonic, a quiet upper harmonic, prop hiss, and an idle lope that fades as the throttle opens. The lowpass opens with throttle and RPM. A jet is a fan sine and its octave, plus band-passed noise whose center rises with throttle. Wind noise is unchanged. Both still go silent when the flight is paused or over.
+
 ## How to run what exists
 
 ```bash
