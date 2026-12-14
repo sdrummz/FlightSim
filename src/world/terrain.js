@@ -1,12 +1,30 @@
 import { east, harbor, mesa, north } from './airports.js';
 
 // Terrain height is a pure function of north and east, in meters.
-// A few summed hills are blended flat inside the airport pad so the runway is level.
+// Hills, one mountain, and a western sea are blended flat inside each
+// airport pad so the runway stays level.
 
 function hills(x, y) {
-  return 22 * Math.sin(x / 900) * Math.cos(y / 1100)
+  const roll = 22 * Math.sin(x / 900) * Math.cos(y / 1100)
     + 9 * Math.sin(x / 340 + 1.3) * Math.sin(y / 470)
     + 5 * Math.sin((x + y) / 180);
+  // A low hill just northeast of Harbor, beside the departure path.
+  const foreX = (x - 2800) / 900;
+  const foreY = (y - 1400) / 900;
+  const fore = 70 * Math.exp(-(foreX * foreX + foreY * foreY));
+  // Hills between Harbor and East Strip. The crest stays under a pattern altitude.
+  const beside = Math.exp(-((y - 4800) * (y - 4800)) / (1400 * 1400));
+  const ridge = 150 * beside * Math.max(0, Math.sin((x + 1600) / 2600));
+  // A snowy peak northeast of Harbor, east of the route to North Field.
+  const peakX = (x - 9000) / 2400;
+  const peakY = (y - 3500) / 1800;
+  const peak = 620 * Math.exp(-(peakX * peakX + peakY * peakY));
+  // Open water west of the fields. The drop starts outside Harbor's pad.
+  const west = Math.max(0, (-y - 1900) / 1400);
+  const sea = -110 * Math.min(1, west);
+  // Keep the ripples from digging ponds inland. The west side is the water.
+  const dry = Math.max(-4, roll + fore + ridge + peak);
+  return dry + sea;
 }
 
 function padBlend(airport, x, y) {
