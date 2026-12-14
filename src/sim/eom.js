@@ -22,6 +22,7 @@
 import { cross, scale, add, sub } from '../math/vec3.js';
 import { nedToBody } from './frames.js';
 import { longitudinalForces } from './aero.js';
+import { gearForces } from './ground.js';
 
 export const GRAVITY = 9.80665;
 
@@ -39,9 +40,10 @@ export function deriv(state, inputs = {}, world = null) {
   const aircraft = inputs.aircraft ?? state.aircraft ?? null;
   const aero = aircraft ? longitudinalForces(state, aircraft, inputs, world) : null;
   const applied = inputs.force ?? { x: 0, y: 0, z: 0 };
+  const gear = aircraft && world ? gearForces(state, aircraft, inputs, world) : null;
   const force = aero
     ? { x: applied.x + aero.force.x, y: applied.y + aero.force.y, z: applied.z + aero.force.z }
-    : applied;
+    : { ...applied };
   const appliedMoment = inputs.moment ?? { x: 0, y: 0, z: 0 };
   const moment = aero
     ? {
@@ -49,7 +51,15 @@ export function deriv(state, inputs = {}, world = null) {
       y: appliedMoment.y + aero.moment.y,
       z: appliedMoment.z + aero.moment.z,
     }
-    : appliedMoment;
+    : { ...appliedMoment };
+  if (gear) {
+    force.x += gear.force.x;
+    force.y += gear.force.y;
+    force.z += gear.force.z;
+    moment.x += gear.moment.x;
+    moment.y += gear.moment.y;
+    moment.z += gear.moment.z;
+  }
   const gravityBody = nedToBody(state.attitude, { x: 0, y: 0, z: GRAVITY });
   const specificForce = add(scale(force, 1 / state.mass), gravityBody);
 
@@ -66,7 +76,7 @@ export function deriv(state, inputs = {}, world = null) {
     z: (moment.z - gyro.z) / inertia.z,
   };
 
-  return { specificForce, omegaDot, gravityBody, aero, force, moment };
+  return { specificForce, omegaDot, gravityBody, aero, force, moment, gear };
 }
 
 export function bodyAcceleration(state, rates, omega = state.omega) {

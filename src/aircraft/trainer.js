@@ -50,6 +50,14 @@ export const trainer = {
   cruiseSpeed: 120 * 0.514444,
   cruiseAltitude: 8000 * 0.3048,
   stallSpeed: 53 * 0.514444,
+  gearFixed: true,
+  ignoreG: true,
+  wingTipZ: -0.65,
+  gear: {
+    nose: { x: 1.35, y: 0, z: 1.28 },
+    left: { x: -0.55, y: -1.2, z: 1.28 },
+    right: { x: -0.55, y: 1.2, z: 1.28 },
+  },
   flaps: {
     clean: { cl: 0, cd: 0, cm: 0 },
     takeoff: { cl: 0.18, cd: 0.015, cm: -0.035 },

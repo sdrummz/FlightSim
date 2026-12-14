@@ -1,6 +1,6 @@
 ---
 name: FlightSim
-overview: Browser flight simulator with a realistic 6-degree-of-freedom flight model, three fidelity modes, a homepage, and free-flight and cross-country modes. Phases 1 through 4 are delivered: the simulation clock, the WebGL2 view, a gravity-only rigid body, longitudinal flight with trim, and six-degree flight with flaps. Remaining phases build the visible world, controls, airplanes, and game modes.
+overview: Browser flight simulator with a realistic 6-degree-of-freedom flight model, three fidelity modes, a homepage, and free-flight and cross-country modes. Phases 1 through 5 are delivered: the simulation clock, the WebGL2 view, a gravity-only rigid body, longitudinal flight with trim, six-degree flight with flaps, and takeoff and landing on the runway. Remaining phases build the visible world, controls, airplanes, and game modes.
 todos:
   - id: phase-1-repo
     content: Create the FlightSim project, local git history, and GitHub remote
@@ -28,7 +28,7 @@ todos:
     status: completed
   - id: phase-5-ground
     content: Add terrain height, gear springs, brakes, steering, and landing telemetry
-    status: pending
+    status: completed
   - id: phase-6-see
     content: Draw sky, terrain, runway, trainer mesh, and a chase camera
     status: pending
@@ -56,7 +56,7 @@ This is the working plan for the browser flight simulator in `/Users/scott/Docum
 
 The game is cartoonish to look at and serious to fly. Graphics stay simple. The flight model is a genuine rigid-body airplane, and the challenge comes from handling, stall, landing, and airplane type. Difficulty is three ways of evaluating that same model: arcade, normal, and realistic.
 
-A later worker can start from this file alone. Phases 1 through 4 are done. The next implementation phase is Phase 5.
+A later worker can start from this file alone. Phases 1 through 5 are done. The next implementation phase is Phase 6.
 
 ## What Phase 1 delivered
 
@@ -123,6 +123,20 @@ Phase 4 flies the trainer in six degrees of freedom. Aileron, rudder, and the th
 - `test/sixdof.test.js`: right roll rolls right, nose-up raises the nose, right rudder yaws right, a released sideslip returns toward wings-level, landing flaps lower the stall speed and pitch the nose down with the negative moment coefficient, landing trim converges, and the flap cycle matches the lift increments.
 - Stall angle stays the clean angle of attack. Flaps lower stall speed by raising the lift coefficient at that angle.
 - Gear drag stays in the clean drag model. Gear retraction is a later control.
+
+## What Phase 5 delivered
+
+Phase 5 adds the ground. The trainer can sit on the runway, take off, and land, and the numbers stay on the overlay.
+
+- `src/world/terrain.js` and `src/world/airports.js`: a height function of summed hills, blended flat on the Harbor Field pad, and one level runway. Heading is 0, length is 1600 m, and elevation is 12 m. The other built-in airports wait until later.
+- `src/sim/ground.js`: three vertical spring-dampers. Stiffness puts a parked trainer about 7.5 cm into the springs. Damping is near critical. Brakes add main-wheel friction. Nosewheel steering follows the rudder at taxi speed.
+- `src/sim/aero.js`: ground effect reduces induced drag and adds a small lift increment in normal and realistic mode. The factor approaches free air above about one wingspan.
+- `src/game/landing.js`: weight on wheels, liftoff, and the landing report from the first main-gear contact. The report includes centerline offset, heading error, descent rate, speed versus 1.3 times landing stall speed, nosewheel-first contact, and runway remaining.
+- A descent rate past 1200 ft/min on first gear contact is a crash in normal mode. Wing contact with the ground is also a crash. The trainer ignores load-factor crashes.
+- `src/game/spawn.js`: a parked runway start and an approach start used by the landing checks.
+- `src/main.js`: the trainer starts parked on the runway. The overlay shows gear normal force, compression, weight on wheels, and the landing report. Debug key B toggles the brakes, and T selects full thrust.
+- `test/ground.test.js`: parked normal force matches weight, idle with brakes released stays on the terrain, the takeoff ground roll is in the trainer neighborhood, a stabilized approach fills the landing report, a 2000 ft/min arrival crashes, and ground effect is checked near the ground and above one wingspan.
+- The measured takeoff ground roll is about 255 m.
 
 ## Decisions
 
@@ -518,6 +532,8 @@ Completed. Lateral forces, aileron, rudder, and the three flap settings are in p
 Exit: a right roll command rolls right, a nose-up command raises the nose, and a right rudder command yaws right. Releasing controls from a sideslip returns toward wings-level. Landing flaps lower the stall speed and pitch the nose in the direction the moment coefficient says. The trim solver still finds a landing-configuration trim. A flap-cycle test checks order and the matching lift increment.
 
 ### Phase 5 — Takeoff and landing, still with numbers
+
+Completed. Terrain, gear, brakes, steering, weight on wheels, and the landing report are in place. The ground exit checks pass.
 
 - Terrain height function and one flat runway on the built-in world.
 - Three gear springs, brakes, nosewheel steering.
