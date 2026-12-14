@@ -29,6 +29,7 @@ export function runwayControls() {
     detent: 0,
     flaps: 'clean',
     gearDown: true,
+    speedbrake: false,
     brakes: 1,
     camera: 'chase',
     paused: false,
@@ -77,6 +78,7 @@ export function stepKeyboard(keyboard, dt, aircraft = {}) {
 
   if (takePress(keyboard, 'KeyF')) controls.flaps = cycleFlaps(controls.flaps);
   if (takePress(keyboard, 'KeyG') && !aircraft.gearFixed) controls.gearDown = !controls.gearDown;
+  if (takePress(keyboard, 'KeyV') && aircraft.speedbrake) controls.speedbrake = !controls.speedbrake;
   if (takePress(keyboard, 'BracketLeft')) {
     controls.elevatorTrim = clamp(controls.elevatorTrim + TRIM_STEP, -1, 1);
   }

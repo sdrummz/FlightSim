@@ -19,6 +19,7 @@ export const CONTROL_LINES = [
   ['Thrust', 'Up / Down', 'Detents 0 through 10. Tap or hold.'],
   ['Flaps', 'F', 'Clean, takeoff, landing.'],
   ['Gear', 'G', 'Toggle. Fixed gear ignores it.'],
+  ['Speedbrake', 'V', 'Jet only. Adds drag.'],
   ['Brakes', 'B', 'Toggle. A runway start is parked with brakes set.'],
   ['Trim', '[ / ]', 'Nose up and nose down. Stays where you leave it.'],
   ['Camera', 'C', 'Chase, then cockpit.'],

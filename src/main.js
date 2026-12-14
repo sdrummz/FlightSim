@@ -37,7 +37,7 @@ let seenReset = 0;
 
 const flightKeys = [
   'ArrowUp', 'ArrowDown', 'KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyQ', 'KeyE',
-  'KeyF', 'KeyG', 'KeyB', 'KeyC', 'KeyP', 'KeyR', 'BracketLeft', 'BracketRight',
+  'KeyF', 'KeyG', 'KeyV', 'KeyB', 'KeyC', 'KeyP', 'KeyR', 'BracketLeft', 'BracketRight',
 ];
 
 const fields = {
@@ -295,6 +295,7 @@ function inputs() {
     flaps: controls.flaps,
     brakes: controls.brakes,
     gearDown: controls.gearDown,
+    speedbrake: controls.speedbrake,
     fidelity: session.choices.fidelity,
   };
 }

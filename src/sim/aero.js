@@ -68,10 +68,19 @@ function wingHeight(state, aircraft, world) {
   return altitude - terrain;
 }
 
-export function dragCoefficient(aircraft, cl, alpha, flaps = 'clean', gearDown = true, inducedFactor = 1) {
+export function dragCoefficient(
+  aircraft,
+  cl,
+  alpha,
+  flaps = 'clean',
+  gearDown = true,
+  inducedFactor = 1,
+  speedbrake = false,
+) {
   const deltas = flapDeltas(aircraft, flaps);
   const gear = gearDown ? (aircraft.cdGear ?? 0) : 0;
-  let cd = aircraft.cd0 + aircraft.inducedDrag * cl * cl * inducedFactor + deltas.cd + gear;
+  const boards = speedbrake && aircraft.speedbrake ? aircraft.speedbrake : 0;
+  let cd = aircraft.cd0 + aircraft.inducedDrag * cl * cl * inducedFactor + deltas.cd + gear + boards;
   const over = Math.abs(alpha) - aircraft.alphaStall;
   if (over > 0) {
     const rise = Math.min(1.5, over / STALL_FADE);
@@ -139,6 +148,7 @@ export function longitudinalForces(state, aircraft, inputs = {}, world = null) {
   const rudder = inputs.rudder ?? state.controls?.rudder ?? 0;
   const flaps = inputs.flaps ?? state.controls?.flaps ?? 'clean';
   const gearDown = inputs.gearDown ?? state.controls?.gearDown ?? true;
+  const speedbrake = inputs.speedbrake ?? state.controls?.speedbrake ?? false;
   const fidelity = fidelityOf(inputs, state);
   const speed = flow.speed;
   const qHat = speed > 1 ? state.omega.y * aircraft.meanChord / (2 * speed) : 0;
@@ -149,7 +159,7 @@ export function longitudinalForces(state, aircraft, inputs = {}, world = null) {
     ? { lift: 1, induced: 1, proximity: 0 }
     : groundEffectFactors(height, aircraft.wingSpan);
   const cl = liftCoefficient(aircraft, flow.alpha, elevator, qHat, flaps, fidelity) * effect.lift;
-  const cd = dragCoefficient(aircraft, cl, flow.alpha, flaps, gearDown, effect.induced);
+  const cd = dragCoefficient(aircraft, cl, flow.alpha, flaps, gearDown, effect.induced, speedbrake);
   const cm = pitchingCoefficient(aircraft, flow.alpha, elevator, qHat, flaps, fidelity);
   const lateral = lateralCoefficients(aircraft, flow.beta, aileron, rudder, pHat, rHat, fidelity);
   const qbar = 0.5 * air.density * speed * speed;

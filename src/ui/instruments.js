@@ -64,6 +64,7 @@ export function panelReading(state, controls, forces, aircraft, nav = null, wind
     bearingDeg: nav?.bearing ?? null,
     distanceNm: nav?.distanceNm ?? null,
     windText: panelWind(wind),
+    speedbrakeText: aircraft.speedbrake ? (controls.speedbrake ? 'OUT' : 'IN') : '',
   };
 }
 
@@ -199,6 +200,7 @@ function drawStack(ctx, x, y, w, h, reading) {
     ['TRIM', reading.elevatorTrim.toFixed(2)],
     ['WIND', reading.windText || 'CALM'],
   ];
+  if (reading.speedbrakeText) rows.splice(4, 0, ['SPD BRK', reading.speedbrakeText]);
   ctx.font = '13px ui-sans-serif, system-ui, sans-serif';
   rows.forEach((row, index) => {
     const line = y + 22 + index * ((h - 16) / rows.length);

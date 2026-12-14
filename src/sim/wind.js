@@ -18,9 +18,9 @@ export function windNed(wind = {}) {
 }
 
 export function panelWind(wind = {}) {
-  const speed = Math.max(0, Number(wind.speed) || 0);
+  const speed = Math.max(0, Number(wind?.speed) || 0);
   if (speed <= 0) return 'CALM';
-  const from = ((Number(wind.fromDeg) || 0) % 360 + 360) % 360;
+  const from = ((Number(wind?.fromDeg) || 0) % 360 + 360) % 360;
   const rounded = Math.round(from) % 360;
   return `${String(rounded).padStart(3, '0')}/${Math.round(speed)}`;
 }
