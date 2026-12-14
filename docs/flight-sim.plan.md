@@ -720,6 +720,10 @@ Played, once Phase 7 exists, and again after each airplane:
 
 When a handling change is only visible in a graph and a pilot cannot feel it, leave it out.
 
+## Follow-on: map
+
+A north-up map sits in the bottom right of the flight view, above the panel. It draws the terrain between the world's airports and marks each runway, so the fields stay visible while you fly. The airplane is a heading arrow. On a cross-country the destination runway is picked out in yellow.
+
 ## How to run what exists
 
 ```bash

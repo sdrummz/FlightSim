@@ -29,6 +29,18 @@
       display: block;
     }
 
+    #map {
+      position: fixed;
+      right: 16px;
+      bottom: 184px;
+      width: 220px;
+      height: 220px;
+      border: 1px solid rgba(215, 221, 230, 0.4);
+      border-radius: 10px;
+      background: #121820;
+      z-index: 1;
+    }
+
     #status {
       position: fixed;
       top: 18px;
@@ -213,6 +225,7 @@
 </head>
 <body>
   <canvas id="view" hidden></canvas>
+  <canvas id="map" width="220" height="220" hidden></canvas>
   <canvas id="panel" hidden></canvas>
   <p id="status" hidden></p>
 
