@@ -3,8 +3,8 @@ import test from 'node:test';
 import { trainer } from '../src/aircraft/trainer.js';
 import { parkedOnRunway } from '../src/game/spawn.js';
 import { fromAxisAngle, multiply } from '../src/math/quat.js';
-import { chaseTarget } from '../src/render/camera.js';
-import { buildTerrain, runwayCorners, terrainColor } from '../src/render/mesh.js';
+import { chaseTarget, cockpitTarget } from '../src/render/camera.js';
+import { buildTerrain, runwayCorners, terrainColor, trainerPanels } from '../src/render/mesh.js';
 import { createOrigin, nedToRender, rebaseOrigin, relativeNed } from '../src/render/origin.js';
 import { builtInWorld } from '../src/world/terrain.js';
 
@@ -65,6 +65,24 @@ test('a banked airplane tilts the chase camera with it', () => {
   const banked = chaseTarget(state);
   assert.ok(Math.abs(level.up.y) < 0.05);
   assert.ok(Math.abs(banked.up.y) > 0.2, `banked up east ${banked.up.y}`);
+});
+
+test('the cockpit eye looks forward and the nose is hidden', () => {
+  const state = parkedOnRunway(trainer, builtInWorld);
+  const eye = cockpitTarget(state);
+  assert.ok(eye.position.x > state.position.x + 0.4);
+  assert.ok(eye.look.x > eye.position.x + 10);
+  assert.ok(eye.position.z < state.position.z);
+
+  let chaseMax = -Infinity;
+  let cockpitMax = -Infinity;
+  const chase = trainerPanels(0, 'chase');
+  const cockpit = trainerPanels(0, 'cockpit');
+  for (let i = 0; i < chase.length; i += 11) chaseMax = Math.max(chaseMax, chase[i]);
+  for (let i = 0; i < cockpit.length; i += 11) cockpitMax = Math.max(cockpitMax, cockpit[i]);
+  assert.ok(chaseMax > 3);
+  assert.ok(cockpitMax < 1.2);
+  assert.ok(cockpit.length > 0);
 });
 
 test('terrain mesh samples follow the height function and change color with height', () => {

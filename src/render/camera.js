@@ -38,6 +38,28 @@ export function chaseTarget(state) {
   };
 }
 
+export const PILOT_EYE = { x: 0.55, y: -0.28, z: -0.32 };
+
+export function cockpitTarget(state) {
+  const lookBody = { x: PILOT_EYE.x + 16, y: PILOT_EYE.y, z: PILOT_EYE.z };
+  const eye = bodyToNed(state.attitude, PILOT_EYE);
+  const look = bodyToNed(state.attitude, lookBody);
+  const up = bodyToNed(state.attitude, { x: 0, y: 0, z: -1 });
+  return {
+    position: {
+      x: state.position.x + eye.x,
+      y: state.position.y + eye.y,
+      z: state.position.z + eye.z,
+    },
+    look: {
+      x: state.position.x + look.x,
+      y: state.position.y + look.y,
+      z: state.position.z + look.z,
+    },
+    up,
+  };
+}
+
 export function updateChase(chase, state, dt, world = null) {
   const target = chaseTarget(state);
   if (!chase.position) {

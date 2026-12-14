@@ -145,17 +145,18 @@ function box(verts, cx, cy, cz, sx, sy, sz, color) {
   addQuad(verts, p(x0, y1, z1), p(x1, y1, z1), p(x1, y0, z1), p(x0, y0, z1), color);
 }
 
-export function trainerPanels(steps = 0) {
+export function trainerPanels(steps = 0, view = 'chase') {
   const verts = [];
   const cream = [0.90, 0.86, 0.74];
   const blue = [0.18, 0.38, 0.62];
   const dark = [0.16, 0.16, 0.18];
   const red = [0.62, 0.18, 0.16];
-  box(verts, 0.1, 0, 0.05, 6.4, 1.05, 1.25, cream);
-  box(verts, 2.7, 0, 0.0, 1.3, 0.72, 0.85, cream);
   box(verts, 0.15, 0, -0.62, 1.45, 11.0, 0.16, blue);
   box(verts, -3.15, 0, -0.15, 0.85, 3.4, 0.1, blue);
   box(verts, -3.05, 0, -0.85, 0.8, 0.1, 1.35, red);
+  if (view === 'cockpit') return verts;
+  box(verts, 0.1, 0, 0.05, 6.4, 1.05, 1.25, cream);
+  box(verts, 2.7, 0, 0.0, 1.3, 0.72, 0.85, cream);
   box(verts, 1.35, 0, 0.85, 0.12, 0.12, 0.7, dark);
   box(verts, -0.55, -1.2, 0.9, 0.12, 0.12, 0.7, dark);
   box(verts, -0.55, 1.2, 0.9, 0.12, 0.12, 0.7, dark);
@@ -180,8 +181,8 @@ export function trainerPanels(steps = 0) {
   return verts;
 }
 
-export function buildAircraft(state, origin, steps = 0) {
-  const panels = trainerPanels(steps);
+export function buildAircraft(state, origin, steps = 0, view = 'chase') {
+  const panels = trainerPanels(steps, view);
   const verts = [];
   for (let i = 0; i < panels.length; i += 11) {
     const body = { x: panels[i], y: panels[i + 1], z: panels[i + 2] };
