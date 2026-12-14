@@ -5,14 +5,14 @@ import { longitudinalForces } from './sim/aero.js';
 import { cycleFlaps } from './sim/flaps.js';
 import { altitudeOf, bankOf, bodyToNed, headingOf, pitchOf } from './sim/frames.js';
 import { step } from './sim/integrate.js';
+import { createScene } from './render/scene.js';
 import { builtInWorld } from './world/terrain.js';
 
 const canvas = document.querySelector('#view');
 const status = document.querySelector('#status');
 const telemetry = document.querySelector('#telemetry');
-const gl = canvas.getContext('webgl2', { alpha: false, antialias: false });
+const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, preserveDrawingBuffer: true });
 
-const sky = [0.494, 0.722, 0.91, 1];
 const KNOT = 0.514444;
 const FEET = 3.28084;
 const FPM = 196.850394;
@@ -67,8 +67,8 @@ function applyDebug(dt) {
     flight = spawn();
     return;
   }
-  if (keys.has('KeyW')) flight.elevator = clamp(flight.elevator + 0.8 * dt, -1, 1);
-  if (keys.has('KeyS')) flight.elevator = clamp(flight.elevator - 0.8 * dt, -1, 1);
+  if (keys.has('KeyS')) flight.elevator = clamp(flight.elevator + 0.8 * dt, -1, 1);
+  if (keys.has('KeyW')) flight.elevator = clamp(flight.elevator - 0.8 * dt, -1, 1);
   if (!keys.has('KeyW') && !keys.has('KeyS')) {
     flight.elevator = spring(flight.elevator, 0, dt, 1.2);
   }
@@ -145,7 +145,7 @@ function showNumbers(steps) {
     `liftoff ${state.liftoff ? 'yes' : 'no'}`,
     `crash ${state.crashed ? state.crashReason : 'none'}`,
     ...reportLines(state.landingReport),
-    'debug  W/S elevator   A/D roll   Q/E rudder   F flaps   B brakes   Up/Down thrust   I idle   T full thrust   R reset',
+    'debug  S pull up   W push down   A/D roll   Q/E rudder   F flaps   B brakes   Up/Down thrust   I idle   T full thrust   R reset',
   ].join('\n');
   status.textContent = `sim steps ${steps}`;
 }
@@ -169,7 +169,14 @@ if (!gl) {
 } else {
   window.addEventListener('resize', resize);
   resize();
-  startLoop(
+  let scene = null;
+  try {
+    scene = createScene(gl, world);
+  } catch (error) {
+    status.textContent = error.message;
+  }
+  let lastDraw = performance.now();
+  if (scene) startLoop(
     (dt) => {
       applyDebug(dt);
       flight.state = step(flight.state, dt, {
@@ -185,8 +192,11 @@ if (!gl) {
     },
     ({ steps }) => {
       resize();
-      gl.clearColor(sky[0], sky[1], sky[2], sky[3]);
-      gl.clear(gl.COLOR_BUFFER_BIT);
+      const now = performance.now();
+      const dt = Math.min(0.1, Math.max(0, (now - lastDraw) / 1000));
+      lastDraw = now;
+      const drawn = scene.draw(flight.state, dt, steps);
+      window.flightsimView = drawn;
       showNumbers(steps);
     },
   );
