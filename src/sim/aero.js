@@ -98,10 +98,26 @@ export function pitchingCoefficient(aircraft, alpha, elevator, qHat, flaps = 'cl
     + aircraft.cmQ * qHat;
   if (fidelity?.extraPitchDamping) cm += aircraft.cmQ * 0.8 * qHat;
   const over = Math.abs(alpha) - aircraft.alphaStall;
-  if (over > 0 && fidelity?.stall !== 'soft') {
-    const rise = Math.min(1, over / STALL_FADE);
-    const firm = fidelity?.stall === 'firm' ? 1.8 : 1;
-    cm += aircraft.cmStall * rise * firm;
+  if (over > 0) {
+    const sign = alpha >= 0 ? 1 : -1;
+    const depth = over / STALL_FADE;
+    // Arcade keeps a soft lift clamp and a gentler unload. Normal and
+    // realistic get the nose-down (or nose-up) break on top of that.
+    const firm = fidelity?.stall === 'firm' ? 1.8 : fidelity?.stall === 'soft' ? 0.65 : 1;
+    if (fidelity?.stall !== 'soft') {
+      const rise = Math.min(1, depth);
+      // cmStall is negative. On a positive stall that is nose-down, which
+      // unloads the wing. The same moment on a negative stall has to pitch
+      // the nose the other way, or inverted alpha runs away from the wing.
+      cm += aircraft.cmStall * rise * firm * sign;
+    }
+    // Full stick otherwise trims far past the stall: elevator moment is
+    // much larger than cmAlpha plus the small saturated break, so a held
+    // pull sits near 50° with the lift already collapsed. Wash the stick
+    // out with depth so the nose returns toward the stall angle and the
+    // flight path can follow.
+    const wash = Math.abs(aircraft.cmElevator) * Math.min(2.5, depth) * firm;
+    cm -= sign * wash;
   }
   return cm;
 }

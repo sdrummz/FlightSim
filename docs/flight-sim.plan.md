@@ -350,7 +350,7 @@ p̂ = p·b / (2V),   q̂ = q·c̄ / (2V),   r̂ = r·b / (2V)
 
 **Control signs, stored as pilot intent.** Positive pitch command is stick back, or S, and must pitch the nose up. W pushes the stick forward and pitches the nose down. Positive roll command is stick right, or D, and must roll right. Positive rudder, or E, must yaw the nose right. Textbook surface-deflection signs stay out of the data files. A one-second control pulse test checks each axis.
 
-**Stall.** `CL` is linear up to `α_stall`, then falls off over about 8° while `CD` rises sharply. Pitching moment stays nose-down after the break so the trainer recovers if the pilot unloads and reduces angle of attack. Arcade mode replaces the break with a smooth clamp and extra pitch damping.
+**Stall.** `CL` is linear up to `α_stall`, then falls off over about 8° while `CD` rises sharply. Past the stall, the pitching moment drives angle of attack back toward that linear range: nose-down after a positive break, nose-up after a negative one, so inverted lift recovers instead of running away. A held stick cannot pin the wing deep past the stall; stick authority washes out with the overshoot, which is what lets a half-roll and a pull finish as a split-S. Upright, the break still happens at the stall angle and the nose drops if the pilot unloads. Arcade mode replaces the hard break with a smooth lift clamp, a gentler unload, and extra pitch damping.
 
 **Ground effect.** Only induced drag and a small lift increment, and only in normal and realistic mode. The factor approaches 1 above about one wingspan and is clearly helpful in the last few feet. A test checks both ends.
 
