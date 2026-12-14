@@ -1,3 +1,4 @@
+import { fidelityOf } from './fidelity.js';
 import { bodyToNed, headingOf, nedToBody } from './frames.js';
 const GRAVITY = 9.80665;
 
@@ -22,8 +23,9 @@ export function gearGeometry(aircraft) {
 
 function stiffness(aircraft) {
   const weight = aircraft.mass * GRAVITY;
-  const noseArm = 1.35;
-  const mainArm = 0.55;
+  const gear = gearGeometry(aircraft);
+  const noseArm = Math.abs(gear.nose.x);
+  const mainArm = Math.abs(gear.left.x);
   const noseLoad = weight * mainArm / (noseArm + mainArm);
   const mainLoad = (weight - noseLoad) / 2;
   return {
@@ -93,6 +95,9 @@ export function gearForces(state, aircraft, inputs = {}, world = null) {
 
   const geometry = gearGeometry(aircraft);
   const springs = stiffness(aircraft);
+  const gearScale = fidelityOf(inputs, state).gearScale ?? 1;
+  springs.nose *= gearScale;
+  springs.main *= gearScale;
   const brakes = Math.max(0, Math.min(1, inputs.brakes ?? state.controls?.brakes ?? 0));
   const rudder = inputs.rudder ?? state.controls?.rudder ?? 0;
   const heading = headingOf(state.attitude);
@@ -173,8 +178,18 @@ export function wingStrike(state, aircraft, world) {
 }
 
 export function gearLimitMetersPerSecond(fidelity = 'normal') {
-  const feetPerMinute = fidelity === 'arcade' ? 1600 : 1200;
+  const feetPerMinute = fidelity === 'arcade' ? 1600 : fidelity === 'realistic' ? 800 : 1200;
   return feetPerMinute / 196.850394;
+}
+
+export function envelopeEvent(loadFactor, airspeed, aircraft, fidelity = 'normal') {
+  if (!aircraft) return null;
+  const mode = fidelityOf({ fidelity });
+  if (mode.overspeedCrash && aircraft.vne && airspeed > aircraft.vne) return 'overspeed';
+  if (mode.overstress && !aircraft.ignoreG && aircraft.gLimit && loadFactor > aircraft.gLimit) {
+    return 'overstress';
+  }
+  return null;
 }
 
 export { TARGET_COMPRESSION, MAX_TRAVEL };
