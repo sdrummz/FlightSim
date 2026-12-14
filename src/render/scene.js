@@ -1,6 +1,6 @@
 import { lookAt, multiply, perspective } from '../math/mat4.js';
 import { altitudeOf } from '../sim/frames.js';
-import { createChase, updateChase } from './camera.js';
+import { cockpitTarget, createChase, updateChase } from './camera.js';
 import { buildAircraft, buildRunway, buildShadow, buildTerrain, VERTEX_STRIDE } from './mesh.js';
 import { createOrigin, nedDirectionToRender, nedToRender, rebaseOrigin } from './origin.js';
 
@@ -176,7 +176,7 @@ export function createScene(gl, world) {
     else gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
   }
 
-  function draw(state, dt, steps) {
+  function draw(state, dt, steps, view = 'chase') {
     if (!initialized) {
       origin = createOrigin(state.position);
       initialized = true;
@@ -199,19 +199,21 @@ export function createScene(gl, world) {
       refresh(gl, runwayMesh, runwayBuilt.vertices);
     }
 
-    const aircraft = buildAircraft(state, origin, steps);
+    const aircraft = buildAircraft(state, origin, steps, view);
     refresh(gl, aircraftMesh, aircraft.vertices);
     const shadow = buildShadow(state, world, origin);
     refresh(gl, shadowMesh, shadow.vertices);
 
-    const eye = nedToRender(chase.position, origin);
-    const target = nedToRender(chase.look, origin);
-    const up = nedDirectionToRender(chase.up);
-    const view = lookAt(eye, target, up);
+    const pose = view === 'cockpit' ? cockpitTarget(state) : chase;
+    const eye = nedToRender(pose.position, origin);
+    const target = nedToRender(pose.look, origin);
+    const up = nedDirectionToRender(pose.up);
+    const viewMatrix = lookAt(eye, target, up);
     const aspect = gl.drawingBufferWidth / Math.max(1, gl.drawingBufferHeight);
-    const fov = 60 * Math.PI / 180;
-    const projection = perspective(fov, aspect, 0.4, 18000);
-    const viewProj = multiply(projection, view);
+    const fov = view === 'cockpit' ? 75 * Math.PI / 180 : 60 * Math.PI / 180;
+    const near = view === 'cockpit' ? 0.12 : 0.4;
+    const projection = perspective(fov, aspect, near, 18000);
+    const viewProj = multiply(projection, viewMatrix);
 
     const forward = {
       x: target.x - eye.x,
@@ -269,7 +271,8 @@ export function createScene(gl, world) {
 
     return {
       origin: { ...origin },
-      camera: { ...chase.position },
+      camera: { ...pose.position },
+      view,
       error: gl.getError(),
     };
   }
