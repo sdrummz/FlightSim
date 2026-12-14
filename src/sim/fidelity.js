@@ -16,6 +16,7 @@ export const FIDELITY = {
     gearScale: 0.65,
     overspeedCrash: false,
     overstress: false,
+    weathervane: false,
   },
   normal: {
     id: 'normal',
@@ -31,6 +32,7 @@ export const FIDELITY = {
     gearScale: 1,
     overspeedCrash: false,
     overstress: false,
+    weathervane: false,
   },
   realistic: {
     id: 'realistic',
@@ -46,6 +48,7 @@ export const FIDELITY = {
     gearScale: 1,
     overspeedCrash: true,
     overstress: true,
+    weathervane: true,
   },
 };
 

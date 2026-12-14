@@ -15,6 +15,7 @@ import { startLoop } from './loop.js';
 import { createScene } from './render/scene.js';
 import { longitudinalForces } from './sim/aero.js';
 import { step } from './sim/integrate.js';
+import { withWind } from './sim/wind.js';
 import { drawPanel, panelReading } from './ui/instruments.js';
 import { freshSeed, generateWorld } from './world/generate.js';
 import { readHistory, rememberWorld } from './world/history.js';
@@ -52,6 +53,8 @@ const fields = {
   hint: document.querySelector('#start-hint'),
   freeOptions: document.querySelector('#free-options'),
   crossOptions: document.querySelector('#cross-options'),
+  windFrom: document.querySelector('#wind-from'),
+  windSpeed: document.querySelector('#wind-speed'),
 };
 
 function fillSelect(select, options, selected) {
@@ -92,6 +95,8 @@ function readChoices() {
     spawn,
     departureId: fields.departure.value,
     destinationId: fields.destination.value,
+    windFrom: Number(fields.windFrom.value),
+    windKt: Number(fields.windSpeed.value),
   };
 }
 
@@ -107,6 +112,12 @@ function writeChoices(choices) {
   fields.airport.value = choices.airportId;
   fields.departure.value = choices.departureId;
   fields.destination.value = choices.destinationId;
+  if (choices.windFrom != null) fields.windFrom.value = String(choices.windFrom);
+  if (choices.windKt != null) fields.windSpeed.value = String(choices.windKt);
+}
+
+function activeWorld() {
+  return withWind(session.world, session.wind);
 }
 
 function storage() {
@@ -396,8 +407,8 @@ if (!gl) {
         if (session.phase === 'paused') session.phase = 'flying';
         if (dt === 0) return;
         const command = inputs();
-        session.flight.state = step(session.flight.state, dt, command, session.world);
-        const forces = longitudinalForces(session.flight.state, aircraft, command, session.world);
+        session.flight.state = step(session.flight.state, dt, command, activeWorld());
+        const forces = longitudinalForces(session.flight.state, aircraft, command, activeWorld());
         observeFlight(session, session.flight.state, aircraft, forces, dt, command.detent / 10);
         if (session.phase === 'report') keyboard.controls.paused = true;
       },
@@ -421,8 +432,15 @@ if (!gl) {
         const controls = keyboard.controls;
         const aircraft = aircraftNow();
         const command = inputs();
-        const forces = longitudinalForces(session.flight.state, aircraft, command, session.world);
-        const reading = panelReading(session.flight.state, controls, forces, aircraft, session.navigation);
+        const forces = longitudinalForces(session.flight.state, aircraft, command, activeWorld());
+        const reading = panelReading(
+          session.flight.state,
+          controls,
+          forces,
+          aircraft,
+          session.navigation,
+          session.wind,
+        );
         const drawn = scene.draw(session.flight.state, 1 / 60, steps, controls.camera);
         drawPanel(panelCtx, reading, panel.clientWidth, panel.clientHeight);
         horn.update(reading.stalled, controls.paused || session.phase !== 'flying');

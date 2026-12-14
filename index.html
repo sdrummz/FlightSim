@@ -113,7 +113,7 @@
       margin: 6px 14px 6px 0;
     }
 
-    select, button {
+    select, button, input[type="number"] {
       font: inherit;
       color: #f4f7fb;
       background: #1a2430;
@@ -124,6 +124,10 @@
 
     select {
       min-width: 220px;
+    }
+
+    input[type="number"] {
+      width: 5.5rem;
     }
 
     button {
@@ -258,6 +262,12 @@
         <legend>Cross country</legend>
         <label>Departure <select id="departure"></select></label>
         <label>Destination <select id="destination"></select></label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Wind</legend>
+        <label>From <input id="wind-from" type="number" min="0" max="359" step="1" value="0"> °</label>
+        <label>Speed <input id="wind-speed" type="number" min="0" max="40" step="1" value="0"> kt</label>
       </fieldset>
 
       <fieldset>
