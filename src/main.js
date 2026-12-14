@@ -19,11 +19,13 @@ import { longitudinalForces } from './sim/aero.js';
 import { step } from './sim/integrate.js';
 import { withWind } from './sim/wind.js';
 import { drawPanel, panelReading } from './ui/instruments.js';
+import { createMap } from './ui/map.js';
 import { freshSeed, generateWorld } from './world/generate.js';
 import { readHistory, rememberWorld } from './world/history.js';
 import { builtInWorld } from './world/terrain.js';
 
 const canvas = document.querySelector('#view');
+const mapCanvas = document.querySelector('#map');
 const panel = document.querySelector('#panel');
 const status = document.querySelector('#status');
 const home = document.querySelector('#home');
@@ -31,6 +33,9 @@ const pauseMenu = document.querySelector('#pause');
 const reportCard = document.querySelector('#report');
 const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, preserveDrawingBuffer: true });
 const panelCtx = panel.getContext('2d');
+const mapCtx = mapCanvas.getContext('2d');
+const flightMap = createMap();
+const MAP_SIZE = 220;
 
 const keyboard = createKeyboard();
 const gamepad = createGamepad();
@@ -198,6 +203,7 @@ function showFlight() {
   pauseMenu.hidden = true;
   reportCard.hidden = true;
   canvas.hidden = false;
+  mapCanvas.hidden = false;
   panel.hidden = false;
   status.hidden = false;
   resize();
@@ -205,6 +211,7 @@ function showFlight() {
 
 function showHome() {
   canvas.hidden = true;
+  mapCanvas.hidden = true;
   panel.hidden = true;
   status.hidden = true;
   pauseMenu.hidden = true;
@@ -450,6 +457,18 @@ if (!gl) {
         );
         const drawn = scene.draw(session.flight.state, 1 / 60, steps, controls.camera);
         drawPanel(panelCtx, reading, panel.clientWidth, panel.clientHeight);
+        if (mapCanvas.width !== MAP_SIZE) {
+          mapCanvas.width = MAP_SIZE;
+          mapCanvas.height = MAP_SIZE;
+        }
+        flightMap.draw(
+          mapCtx,
+          session.world,
+          session.flight.state.position,
+          reading.heading * Math.PI / 180,
+          MAP_SIZE,
+          session.choices.mode === 'cross' ? session.choices.destinationId : null,
+        );
         const soundOn = audioActive(session.phase, controls.paused);
         const throttle = command.detent / 10;
         const rpm = aircraft.engine === 'jet'
