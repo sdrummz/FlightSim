@@ -1,5 +1,6 @@
 import { airplaneById, airplanes } from './aircraft/catalog.js';
 import { createStallHorn } from './audio/stall.js';
+import { audioActive, createFlightAudio, jetRpm, pistonRpm } from './audio/synth.js';
 import {
   CONTROL_LINES,
   canStart,
@@ -11,10 +12,12 @@ import {
   startFlight,
 } from './game/session.js';
 import { commandElevator, createKeyboard, keyDown, keyUp, stepKeyboard } from './input/keyboard.js';
+import { createGamepad, pollGamepad } from './input/gamepad.js';
 import { startLoop } from './loop.js';
 import { createScene } from './render/scene.js';
 import { longitudinalForces } from './sim/aero.js';
 import { step } from './sim/integrate.js';
+import { withWind } from './sim/wind.js';
 import { drawPanel, panelReading } from './ui/instruments.js';
 import { freshSeed, generateWorld } from './world/generate.js';
 import { readHistory, rememberWorld } from './world/history.js';
@@ -30,13 +33,15 @@ const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, preserv
 const panelCtx = panel.getContext('2d');
 
 const keyboard = createKeyboard();
+const gamepad = createGamepad();
 const horn = createStallHorn();
+const synth = createFlightAudio();
 const session = createSession(builtInWorld);
 let seenReset = 0;
 
 const flightKeys = [
   'ArrowUp', 'ArrowDown', 'KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyQ', 'KeyE',
-  'KeyF', 'KeyG', 'KeyB', 'KeyC', 'KeyP', 'KeyR', 'BracketLeft', 'BracketRight',
+  'KeyF', 'KeyG', 'KeyV', 'KeyB', 'KeyC', 'KeyP', 'KeyR', 'BracketLeft', 'BracketRight',
 ];
 
 const fields = {
@@ -52,6 +57,8 @@ const fields = {
   hint: document.querySelector('#start-hint'),
   freeOptions: document.querySelector('#free-options'),
   crossOptions: document.querySelector('#cross-options'),
+  windFrom: document.querySelector('#wind-from'),
+  windSpeed: document.querySelector('#wind-speed'),
 };
 
 function fillSelect(select, options, selected) {
@@ -92,6 +99,8 @@ function readChoices() {
     spawn,
     departureId: fields.departure.value,
     destinationId: fields.destination.value,
+    windFrom: Number(fields.windFrom.value),
+    windKt: Number(fields.windSpeed.value),
   };
 }
 
@@ -107,6 +116,12 @@ function writeChoices(choices) {
   fields.airport.value = choices.airportId;
   fields.departure.value = choices.departureId;
   fields.destination.value = choices.destinationId;
+  if (choices.windFrom != null) fields.windFrom.value = String(choices.windFrom);
+  if (choices.windKt != null) fields.windSpeed.value = String(choices.windKt);
+}
+
+function activeWorld() {
+  return withWind(session.world, session.wind);
 }
 
 function storage() {
@@ -247,6 +262,7 @@ function beginFlight() {
   applyControls(session.flight.controls);
   showFlight();
   horn.resume();
+  synth.resume();
 }
 
 function resize() {
@@ -284,6 +300,7 @@ function inputs() {
     flaps: controls.flaps,
     brakes: controls.brakes,
     gearDown: controls.gearDown,
+    speedbrake: controls.speedbrake,
     fidelity: session.choices.fidelity,
   };
 }
@@ -382,7 +399,7 @@ if (!gl) {
       (dt) => {
         if (session.phase === 'home' || session.phase === 'report' || !session.flight) return;
         const aircraft = aircraftNow();
-        stepKeyboard(keyboard, dt, aircraft);
+        stepKeyboard(keyboard, dt, aircraft, pollGamepad(gamepad));
         if (keyboard.resetCount !== seenReset) {
           seenReset = keyboard.resetCount;
           restartFlight(session);
@@ -396,8 +413,8 @@ if (!gl) {
         if (session.phase === 'paused') session.phase = 'flying';
         if (dt === 0) return;
         const command = inputs();
-        session.flight.state = step(session.flight.state, dt, command, session.world);
-        const forces = longitudinalForces(session.flight.state, aircraft, command, session.world);
+        session.flight.state = step(session.flight.state, dt, command, activeWorld());
+        const forces = longitudinalForces(session.flight.state, aircraft, command, activeWorld());
         observeFlight(session, session.flight.state, aircraft, forces, dt, command.detent / 10);
         if (session.phase === 'report') keyboard.controls.paused = true;
       },
@@ -411,7 +428,8 @@ if (!gl) {
           steps,
         };
         if (session.phase === 'home' || !session.flight) {
-          window.flightsim = snapshot;
+          synth.update({ active: false });
+          window.flightsim = { ...snapshot, audio: synth.state };
           return;
         }
         if (session.phase === 'paused') showPause();
@@ -421,13 +439,32 @@ if (!gl) {
         const controls = keyboard.controls;
         const aircraft = aircraftNow();
         const command = inputs();
-        const forces = longitudinalForces(session.flight.state, aircraft, command, session.world);
-        const reading = panelReading(session.flight.state, controls, forces, aircraft, session.navigation);
+        const forces = longitudinalForces(session.flight.state, aircraft, command, activeWorld());
+        const reading = panelReading(
+          session.flight.state,
+          controls,
+          forces,
+          aircraft,
+          session.navigation,
+          session.wind,
+        );
         const drawn = scene.draw(session.flight.state, 1 / 60, steps, controls.camera);
         drawPanel(panelCtx, reading, panel.clientWidth, panel.clientHeight);
-        horn.update(reading.stalled, controls.paused || session.phase !== 'flying');
+        const soundOn = audioActive(session.phase, controls.paused);
+        const throttle = command.detent / 10;
+        const rpm = aircraft.engine === 'jet'
+          ? jetRpm(throttle, session.flight.state.engineSpool)
+          : pistonRpm(throttle, forces.airspeed, aircraft.cruiseSpeed);
+        synth.update({
+          active: soundOn,
+          throttle,
+          airspeed: forces.airspeed,
+          rpm,
+          engine: aircraft.engine,
+        });
+        horn.update(reading.stalled, !soundOn);
         showStatus(reading);
-        window.flightsim = { ...snapshot, reading, controls, drawn };
+        window.flightsim = { ...snapshot, reading, controls, drawn, audio: synth.state };
       },
       () => session.phase !== 'flying',
     );

@@ -28,6 +28,7 @@ export const jet = {
   cd0: 0.02,
   inducedDrag: 0.038,
   cdGear: 0.016,
+  speedbrake: 0.035,
   cm0: 0.02,
   cmAlpha: -0.42,
   cmElevator: 0.85,

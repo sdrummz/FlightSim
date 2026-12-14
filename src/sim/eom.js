@@ -23,6 +23,8 @@ import { cross, scale, add, sub } from '../math/vec3.js';
 import { nedToBody } from './frames.js';
 import { longitudinalForces } from './aero.js';
 import { gearForces } from './ground.js';
+import { fidelityOf } from './fidelity.js';
+import { weathervaneMoment } from './wind.js';
 
 export const GRAVITY = 9.80665;
 
@@ -59,6 +61,9 @@ export function deriv(state, inputs = {}, world = null) {
     moment.x += gear.moment.x;
     moment.y += gear.moment.y;
     moment.z += gear.moment.z;
+    if (gear.weightOnWheels && fidelityOf(inputs, state).weathervane) {
+      moment.z += weathervaneMoment(state, world);
+    }
   }
   const gravityBody = nedToBody(state.attitude, { x: 0, y: 0, z: GRAVITY });
   const specificForce = add(scale(force, 1 / state.mass), gravityBody);

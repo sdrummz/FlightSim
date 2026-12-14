@@ -1,4 +1,5 @@
 import { altitudeOf, bankOf, bodyToNed, headingOf, pitchOf } from '../sim/frames.js';
+import { panelWind } from '../sim/wind.js';
 
 const KNOT = 0.514444;
 const FEET = 3.28084;
@@ -33,7 +34,7 @@ export function slipOffset(beta, halfWidth) {
   return fraction * halfWidth;
 }
 
-export function panelReading(state, controls, forces, aircraft, nav = null) {
+export function panelReading(state, controls, forces, aircraft, nav = null, wind = null) {
   const vertical = -bodyToNed(state.attitude, state.velocity).z;
   let heading = headingOf(state.attitude) * 180 / Math.PI;
   heading = ((heading % 360) + 360) % 360;
@@ -62,6 +63,8 @@ export function panelReading(state, controls, forces, aircraft, nav = null) {
     destination: nav?.destination ?? '',
     bearingDeg: nav?.bearing ?? null,
     distanceNm: nav?.distanceNm ?? null,
+    windText: panelWind(wind),
+    speedbrakeText: aircraft.speedbrake ? (controls.speedbrake ? 'OUT' : 'IN') : '',
   };
 }
 
@@ -195,7 +198,9 @@ function drawStack(ctx, x, y, w, h, reading) {
     ['GEAR', reading.gearText],
     ['BRAKES', reading.brakes > 0 ? 'SET' : 'OFF'],
     ['TRIM', reading.elevatorTrim.toFixed(2)],
+    ['WIND', reading.windText || 'CALM'],
   ];
+  if (reading.speedbrakeText) rows.splice(4, 0, ['SPD BRK', reading.speedbrakeText]);
   ctx.font = '13px ui-sans-serif, system-ui, sans-serif';
   rows.forEach((row, index) => {
     const line = y + 22 + index * ((h - 16) / rows.length);

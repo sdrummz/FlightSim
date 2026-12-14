@@ -1,7 +1,8 @@
 // Built-in airport records. Harbor Field is the long, near-sea-level runway
-// the earlier phases fly. North Field is far enough away for a cross-country
-// and close enough that the trip is a few minutes at trainer cruise.
-// A high field and a short runway stay for the later world pass.
+// the earlier phases fly. North Field is the cross-country destination.
+// East Strip is the short runway, and Mesa Field is high enough that a
+// realistic takeoff roll is clearly longer. Headings are spread so a north
+// wind is a crosswind on East Strip.
 
 const NM = 1852;
 
@@ -41,6 +42,59 @@ export const north = {
       width: 30,
       surface: 'asphalt',
       threshold: { x: 8 * NM - 600, y: 0 },
+    },
+  ],
+};
+
+const eastPosition = { x: 0, y: 6 * NM };
+const eastHeading = 90 * Math.PI / 180;
+
+export const east = {
+  id: 'east',
+  name: 'East Strip',
+  elevation: 15,
+  position: eastPosition,
+  padInner: 700,
+  padOuter: 1500,
+  runways: [
+    {
+      id: '09-27',
+      name: '09',
+      heading: 90,
+      length: 800,
+      width: 30,
+      surface: 'asphalt',
+      threshold: {
+        x: eastPosition.x - Math.cos(eastHeading) * 400,
+        y: eastPosition.y - Math.sin(eastHeading) * 400,
+      },
+    },
+  ],
+};
+
+const mesaPosition = { x: -12 * NM, y: 4 * NM };
+const mesaHeading = 220 * Math.PI / 180;
+const mesaLength = 2400;
+
+export const mesa = {
+  id: 'mesa',
+  name: 'Mesa Field',
+  elevation: 8000 * 0.3048,
+  position: mesaPosition,
+  padInner: mesaLength / 2 + 250,
+  padOuter: mesaLength / 2 + 250 + 3500,
+  runways: [
+    {
+      id: '04-22',
+      name: '22',
+      heading: 220,
+      length: mesaLength,
+      width: 30,
+      surface: 'asphalt',
+      threshold: {
+        x: mesaPosition.x - Math.cos(mesaHeading) * mesaLength / 2,
+        y: mesaPosition.y - Math.sin(mesaHeading) * mesaLength / 2,
+      },
     },
   ],
 };

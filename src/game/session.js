@@ -4,6 +4,7 @@ import { isStalled } from '../ui/instruments.js';
 import { altitudeOf, headingOf } from '../sim/frames.js';
 import { airborneTrimmed, parkedOnRunway } from './spawn.js';
 import { findAirport } from '../world/airports.js';
+import { formatWind } from '../sim/wind.js';
 
 export const NM = 1852;
 export const GATE_DISTANCE = 5 * NM;
@@ -18,10 +19,12 @@ export const CONTROL_LINES = [
   ['Thrust', 'Up / Down', 'Detents 0 through 10. Tap or hold.'],
   ['Flaps', 'F', 'Clean, takeoff, landing.'],
   ['Gear', 'G', 'Toggle. Fixed gear ignores it.'],
+  ['Speedbrake', 'V', 'Jet only. Adds drag.'],
   ['Brakes', 'B', 'Toggle. A runway start is parked with brakes set.'],
   ['Trim', '[ / ]', 'Nose up and nose down. Stays where you leave it.'],
   ['Camera', 'C', 'Chase, then cockpit.'],
   ['Pause', 'P', 'Open or close the pause menu.'],
+  ['Gamepad', 'Stick', 'Left stick flies. Bumpers rudder. Triggers step thrust 0–10.'],
 ];
 
 export function defaultChoices(world) {
@@ -35,6 +38,8 @@ export function defaultChoices(world) {
     spawn: 'runway',
     departureId: airports[0].id,
     destinationId: airports[1]?.id ?? '',
+    windFrom: 0,
+    windKt: 0,
   };
 }
 
@@ -132,7 +137,10 @@ function takeoffWarning(choices, aircraft, airport) {
 }
 
 export function describeBriefing(choices, world, aircraft) {
-  const wind = 'Wind calm, 0 kt';
+  const wind = formatWind({
+    fromDeg: choices?.windFrom,
+    speed: choices?.windKt,
+  });
   const worldLines = describeAirports(world);
   if (choices.mode !== 'cross') {
     const airport = findAirport(world, choices.airportId);
@@ -233,6 +241,12 @@ export function startFlight(session) {
   session.stallOnFinal = false;
   session.fuel = fuelFor(session.choices, aircraft);
   session.navigation = null;
+  if (session.choices.windFrom != null || session.choices.windKt != null) {
+    session.wind = {
+      fromDeg: Number(session.choices.windFrom) || 0,
+      speed: Number(session.choices.windKt) || 0,
+    };
+  }
   return session;
 }
 

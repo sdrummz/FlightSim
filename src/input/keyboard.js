@@ -29,6 +29,7 @@ export function runwayControls() {
     detent: 0,
     flaps: 'clean',
     gearDown: true,
+    speedbrake: false,
     brakes: 1,
     camera: 'chase',
     paused: false,
@@ -50,9 +51,16 @@ export function commandElevator(controls) {
   return clamp(controls.elevator + controls.elevatorTrim, -1, 1);
 }
 
-export function stepKeyboard(keyboard, dt, aircraft = {}) {
+function mixTarget(keyTarget, stick) {
+  if (keyTarget == null) return null;
+  if (!stick) return keyTarget;
+  if (!keyTarget) return stick;
+  return clamp(keyTarget + stick, -1, 1);
+}
+
+export function stepKeyboard(keyboard, dt, aircraft = {}, pad = null) {
   const controls = keyboard.controls;
-  const pauseEdge = takePress(keyboard, 'KeyP');
+  const pauseEdge = takePress(keyboard, 'KeyP') || Boolean(pad?.pause);
   const resetEdge = takePress(keyboard, 'KeyR');
   if (pauseEdge) controls.paused = !controls.paused;
   if (resetEdge) {
@@ -70,32 +78,54 @@ export function stepKeyboard(keyboard, dt, aircraft = {}) {
   }
 
   const down = keyboard.down;
-  controls.elevator = moveToward(controls.elevator, axisTarget(down.has('KeyW'), down.has('KeyS')), dt);
-  controls.aileron = moveToward(controls.aileron, axisTarget(down.has('KeyA'), down.has('KeyD')), dt);
-  controls.rudder = moveToward(controls.rudder, axisTarget(down.has('KeyQ'), down.has('KeyE')), dt);
-  stepDetents(keyboard, dt);
+  controls.elevator = moveToward(
+    controls.elevator,
+    mixTarget(axisTarget(down.has('KeyW'), down.has('KeyS')), pad?.elevator ?? 0),
+    dt,
+  );
+  controls.aileron = moveToward(
+    controls.aileron,
+    mixTarget(axisTarget(down.has('KeyA'), down.has('KeyD')), pad?.aileron ?? 0),
+    dt,
+  );
+  controls.rudder = moveToward(
+    controls.rudder,
+    mixTarget(axisTarget(down.has('KeyQ'), down.has('KeyE')), pad?.rudder ?? 0),
+    dt,
+  );
+  stepDetents(keyboard, dt, {
+    upEdge: keyboard.pressed.has('ArrowUp') || Boolean(pad?.thrustUp?.edge),
+    downEdge: keyboard.pressed.has('ArrowDown') || Boolean(pad?.thrustDown?.edge),
+    upHeld: down.has('ArrowUp') || Boolean(pad?.thrustUp?.held),
+    downHeld: down.has('ArrowDown') || Boolean(pad?.thrustDown?.held),
+  });
 
-  if (takePress(keyboard, 'KeyF')) controls.flaps = cycleFlaps(controls.flaps);
-  if (takePress(keyboard, 'KeyG') && !aircraft.gearFixed) controls.gearDown = !controls.gearDown;
-  if (takePress(keyboard, 'BracketLeft')) {
+  if (takePress(keyboard, 'KeyF') || pad?.flaps) controls.flaps = cycleFlaps(controls.flaps);
+  if ((takePress(keyboard, 'KeyG') || pad?.gear) && !aircraft.gearFixed) {
+    controls.gearDown = !controls.gearDown;
+  }
+  if ((takePress(keyboard, 'KeyV') || pad?.speedbrake) && aircraft.speedbrake) {
+    controls.speedbrake = !controls.speedbrake;
+  }
+  if (takePress(keyboard, 'BracketLeft') || pad?.trimUp) {
     controls.elevatorTrim = clamp(controls.elevatorTrim + TRIM_STEP, -1, 1);
   }
-  if (takePress(keyboard, 'BracketRight')) {
+  if (takePress(keyboard, 'BracketRight') || pad?.trimDown) {
     controls.elevatorTrim = clamp(controls.elevatorTrim - TRIM_STEP, -1, 1);
   }
-  if (takePress(keyboard, 'KeyC')) {
+  if (takePress(keyboard, 'KeyC') || pad?.camera) {
     controls.camera = controls.camera === 'cockpit' ? 'chase' : 'cockpit';
   }
-  if (takePress(keyboard, 'KeyB')) controls.brakes = controls.brakes > 0 ? 0 : 1;
+  if (takePress(keyboard, 'KeyB') || pad?.brakes) controls.brakes = controls.brakes > 0 ? 0 : 1;
   keyboard.pressed.clear();
   return controls;
 }
 
-function stepDetents(keyboard, dt) {
-  const upEdge = keyboard.pressed.has('ArrowUp');
-  const downEdge = keyboard.pressed.has('ArrowDown');
-  const upHeld = keyboard.down.has('ArrowUp');
-  const downHeld = keyboard.down.has('ArrowDown');
+function stepDetents(keyboard, dt, sources = null) {
+  const upEdge = sources ? sources.upEdge : keyboard.pressed.has('ArrowUp');
+  const downEdge = sources ? sources.downEdge : keyboard.pressed.has('ArrowDown');
+  const upHeld = sources ? sources.upHeld : keyboard.down.has('ArrowUp');
+  const downHeld = sources ? sources.downHeld : keyboard.down.has('ArrowDown');
   if ((upHeld || upEdge) && (downHeld || downEdge)) {
     keyboard.repeat.ArrowUp = DETENT_REPEAT;
     keyboard.repeat.ArrowDown = DETENT_REPEAT;
