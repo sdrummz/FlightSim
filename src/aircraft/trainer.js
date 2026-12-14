@@ -1,6 +1,8 @@
-// Trainer coefficients for normal-mode longitudinal flight.
+// Trainer coefficients for normal-mode flight.
 // Mass is about 1110 kg. Clean stall is about 53 knots at sea level.
-// Control values are pilot intent: positive elevator is stick back.
+// Control values are pilot intent:
+// positive elevator is stick back, positive aileron is stick right,
+// and positive rudder yaws the nose right.
 
 const wingArea = 16.2;
 const wingSpan = 11;
@@ -31,6 +33,18 @@ export const trainer = {
   cmElevator: 1.15,
   cmQ: -14,
   cmStall: -0.18,
+  cyBeta: -0.55,
+  cyRudder: 0.12,
+  clBeta: -0.09,
+  clAileron: 0.16,
+  clRudder: 0.012,
+  clP: -0.48,
+  clR: 0.08,
+  cnBeta: 0.07,
+  cnAileron: -0.012,
+  cnRudder: 0.08,
+  cnP: -0.03,
+  cnR: -0.14,
   maxThrust: 3200,
   thrustFadeSpeed: 78,
   cruiseSpeed: 120 * 0.514444,
@@ -38,7 +52,7 @@ export const trainer = {
   stallSpeed: 53 * 0.514444,
   flaps: {
     clean: { cl: 0, cd: 0, cm: 0 },
-    takeoff: { cl: 0.35, cd: 0.02, cm: -0.04 },
-    landing: { cl: 0.7, cd: 0.07, cm: -0.08 },
+    takeoff: { cl: 0.18, cd: 0.015, cm: -0.035 },
+    landing: { cl: 0.32, cd: 0.055, cm: -0.07 },
   },
 };

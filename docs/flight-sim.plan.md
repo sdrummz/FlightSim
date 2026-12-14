@@ -1,6 +1,6 @@
 ---
 name: FlightSim
-overview: Browser flight simulator with a realistic 6-degree-of-freedom flight model, three fidelity modes, a homepage, and free-flight and cross-country modes. Phases 1 through 3 are delivered: the simulation clock, the WebGL2 view, a gravity-only rigid body, and longitudinal flight with trim. Remaining phases build lateral flight, the visible world, controls, airplanes, and game modes.
+overview: Browser flight simulator with a realistic 6-degree-of-freedom flight model, three fidelity modes, a homepage, and free-flight and cross-country modes. Phases 1 through 4 are delivered: the simulation clock, the WebGL2 view, a gravity-only rigid body, longitudinal flight with trim, and six-degree flight with flaps. Remaining phases build the visible world, controls, airplanes, and game modes.
 todos:
   - id: phase-1-repo
     content: Create the FlightSim project, local git history, and GitHub remote
@@ -25,7 +25,7 @@ todos:
     status: completed
   - id: phase-4-sixdof
     content: Add lateral coefficients, aileron, rudder, and the three flap settings
-    status: pending
+    status: completed
   - id: phase-5-ground
     content: Add terrain height, gear springs, brakes, steering, and landing telemetry
     status: pending
@@ -56,7 +56,7 @@ This is the working plan for the browser flight simulator in `/Users/scott/Docum
 
 The game is cartoonish to look at and serious to fly. Graphics stay simple. The flight model is a genuine rigid-body airplane, and the challenge comes from handling, stall, landing, and airplane type. Difficulty is three ways of evaluating that same model: arcade, normal, and realistic.
 
-A later worker can start from this file alone. Phases 1 through 3 are done. The next implementation phase is Phase 4.
+A later worker can start from this file alone. Phases 1 through 4 are done. The next implementation phase is Phase 5.
 
 ## What Phase 1 delivered
 
@@ -108,6 +108,21 @@ Phase 3 is longitudinal flight and trim for the trainer. Roll and yaw moments st
 - The measured phugoid period is about 1.21 times `π √2 · V / g` and scales with speed. The check accepts a neighborhood from 0.7 to 1.35 of that period.
 - Clean `CLmax` is 1.48, chosen so the slow level deceleration stalls within 3 knots of 53 knots.
 - Ground effect waits for terrain height in Phase 5. Flap increments exist on the trainer data and stay at the clean setting until Phase 4.
+
+## What Phase 4 delivered
+
+Phase 4 flies the trainer in six degrees of freedom. Aileron, rudder, and the three flap settings are in the force build.
+
+- `src/aircraft/trainer.js`: lateral coefficients, and flap increments for lift, drag, and pitching moment. Landing flap lift is 0.32, which puts landing stall speed near 48 knots.
+- `src/sim/aero.js`: sideslip, side force, roll moment, and yaw moment. Positive aileron rolls right. Positive rudder yaws the nose right. Adverse yaw applies in normal mode.
+- `src/sim/flaps.js`: flap cycle clean, takeoff, landing, then clean again.
+- `src/sim/fidelity.js`: arcade, normal, and realistic flags. Only normal is tuned. Ground effect is flagged for normal and realistic, and the force itself waits for terrain height in Phase 5.
+- `src/sim/frames.js`: bank angle, positive when the right wing is down.
+- `src/sim/trim.js`: the trim solver accepts a flap setting and still finds a landing-configuration trim.
+- `src/main.js`: the overlay shows bank, sideslip, aileron, rudder, and flaps. Debug keys A and D roll, Q and E yaw, and F cycles flaps.
+- `test/sixdof.test.js`: right roll rolls right, nose-up raises the nose, right rudder yaws right, a released sideslip returns toward wings-level, landing flaps lower the stall speed and pitch the nose down with the negative moment coefficient, landing trim converges, and the flap cycle matches the lift increments.
+- Stall angle stays the clean angle of attack. Flaps lower stall speed by raising the lift coefficient at that angle.
+- Gear drag stays in the clean drag model. Gear retraction is a later control.
 
 ## Decisions
 
@@ -493,6 +508,8 @@ Completed. Atmosphere, longitudinal forces, piston thrust, and the trim solver a
 Exit: the trainer holds a trimmed cruise within about 5% of the target speed and does not slowly pitch off. Idle from cruise descends. A pitch pulse returns toward the trim attitude. Stall speed in a slow level deceleration is within about 3 knots of the target. Phugoid period is in the neighborhood of `π √2 · V / g`. Force direction at zero angle of attack matches `X = −D` and `Z = −L`.
 
 ### Phase 4 — All six degrees of freedom
+
+Completed. Lateral forces, aileron, rudder, and the three flap settings are in place. The six-degree exit checks pass.
 
 - Lateral coefficients, aileron, rudder.
 - The three flap settings, with increments to lift, drag, and moment.

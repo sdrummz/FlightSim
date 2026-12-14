@@ -11,7 +11,7 @@ import { createState } from './state.js';
 // pitching moment is zero. Thrust is the value that holds that speed.
 // The nearest 0-10 detent is reported beside that continuous thrust.
 
-function sample(aircraft, speed, altitude, alpha, elevator, thrustFraction) {
+function sample(aircraft, speed, altitude, alpha, elevator, thrustFraction, flaps = 'clean') {
   const attitude = fromAxisAngle({ x: 0, y: 1, z: 0 }, alpha);
   const state = createState({
     position: { x: 0, y: 0, z: -altitude },
@@ -28,26 +28,28 @@ function sample(aircraft, speed, altitude, alpha, elevator, thrustFraction) {
   const forces = longitudinalForces(state, aircraft, {
     elevator,
     thrust: thrustFraction,
-    flaps: 'clean',
+    flaps,
+    aileron: 0,
+    rudder: 0,
   });
   const ned = bodyToNed(attitude, forces.force);
   return { state, forces, ned, attitude };
 }
 
-function elevatorForZeroMoment(aircraft, speed, altitude, alpha) {
-  const zero = sample(aircraft, speed, altitude, alpha, 0, 0);
-  const unit = sample(aircraft, speed, altitude, alpha, 0.2, 0);
+function elevatorForZeroMoment(aircraft, speed, altitude, alpha, flaps) {
+  const zero = sample(aircraft, speed, altitude, alpha, 0, 0, flaps);
+  const unit = sample(aircraft, speed, altitude, alpha, 0.2, 0, flaps);
   const slope = (unit.forces.cm - zero.forces.cm) / 0.2;
   if (Math.abs(slope) < 1e-8) return 0;
   return -zero.forces.cm / slope;
 }
 
-function thrustFractionForBalance(aircraft, speed, altitude, alpha, elevator) {
+function thrustFractionForBalance(aircraft, speed, altitude, alpha, elevator, flaps) {
   const air = atmosphere(altitude);
   const full = pistonThrust(aircraft, 1, speed, air.density);
   if (full <= 0) return 0;
 
-  const idle = sample(aircraft, speed, altitude, alpha, elevator, 0);
+  const idle = sample(aircraft, speed, altitude, alpha, elevator, 0, flaps);
   // Horizontal force in NED should cancel. Thrust is along body x.
   const thrustNed = bodyToNed(idle.attitude, { x: full, y: 0, z: 0 });
   if (Math.abs(thrustNed.x) < 1e-6) return 0;
@@ -55,10 +57,10 @@ function thrustFractionForBalance(aircraft, speed, altitude, alpha, elevator) {
   return Math.max(0, Math.min(1.5, fraction));
 }
 
-function verticalResidual(aircraft, speed, altitude, alpha) {
-  const elevator = elevatorForZeroMoment(aircraft, speed, altitude, alpha);
-  const thrust = thrustFractionForBalance(aircraft, speed, altitude, alpha, elevator);
-  const flown = sample(aircraft, speed, altitude, alpha, elevator, Math.min(1, thrust));
+function verticalResidual(aircraft, speed, altitude, alpha, flaps) {
+  const elevator = elevatorForZeroMoment(aircraft, speed, altitude, alpha, flaps);
+  const thrust = thrustFractionForBalance(aircraft, speed, altitude, alpha, elevator, flaps);
+  const flown = sample(aircraft, speed, altitude, alpha, elevator, Math.min(1, thrust), flaps);
   const weight = aircraft.mass * GRAVITY;
   // Downward NED force should be zero in level flight. Gravity is not included
   // in the aerodynamic force, so the residual is aero+thrust down force plus weight? 
@@ -73,14 +75,14 @@ function verticalResidual(aircraft, speed, altitude, alpha) {
   };
 }
 
-export function trim(aircraft, speed, altitude) {
+export function trim(aircraft, speed, altitude, flaps = 'clean') {
   let low = -2 * Math.PI / 180;
   let high = aircraft.alphaStall - 0.5 * Math.PI / 180;
   let best = null;
 
   for (let i = 0; i < 48; i += 1) {
     const alpha = 0.5 * (low + high);
-    const trial = verticalResidual(aircraft, speed, altitude, alpha);
+    const trial = verticalResidual(aircraft, speed, altitude, alpha, flaps);
     best = { alpha, ...trial };
     // More angle of attack increases lift, which makes ned.z more negative,
     // so the residual falls as alpha rises.
@@ -112,7 +114,7 @@ export function trim(aircraft, speed, altitude) {
       elevatorTrim: elevator,
       thrust: thrustFraction,
       detent,
-      flaps: 'clean',
+      flaps,
       gearDown: true,
       aileron: 0,
       rudder: 0,
@@ -132,5 +134,6 @@ export function trim(aircraft, speed, altitude) {
     state,
     residual: best.residual,
     moment: best.forces.cm,
+    flaps,
   };
 }
