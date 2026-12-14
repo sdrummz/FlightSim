@@ -1,7 +1,7 @@
 import { lookAt, multiply, perspective } from '../math/mat4.js';
 import { altitudeOf } from '../sim/frames.js';
 import { cockpitTarget, createChase, updateChase } from './camera.js';
-import { buildAircraft, buildRunways, buildShadow, buildTerrain, buildTrees, VERTEX_STRIDE } from './mesh.js';
+import { buildAircraft, buildField, buildRunways, buildShadow, buildTerrain, buildTrees, buildWater, VERTEX_STRIDE } from './mesh.js';
 import { createOrigin, nedDirectionToRender, nedToRender, rebaseOrigin } from './origin.js';
 
 const SKY_VERT = `#version 300 es
@@ -21,30 +21,58 @@ uniform vec3 uUp;
 uniform float uAspect;
 uniform float uTan;
 uniform float uAltitude;
+uniform float uTime;
 out vec4 fragColor;
-float puff(vec2 p, vec2 c, float r) {
-  return smoothstep(r, r * 0.42, length(p - c));
+float hash(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+float noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float a = hash(i);
+  float b = hash(i + vec2(1.0, 0.0));
+  float c = hash(i + vec2(0.0, 1.0));
+  float d = hash(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+float fbm(vec2 p) {
+  float value = 0.0;
+  float weight = 0.5;
+  for (int i = 0; i < 5; i++) {
+    value += weight * noise(p);
+    p = p * 2.07 + vec2(1.7, 9.2);
+    weight *= 0.5;
+  }
+  return value;
 }
 void main() {
   vec3 dir = normalize(uForward + uRight * vNdc.x * uAspect * uTan + uUp * vNdc.y * uTan);
-  vec3 horizon = vec3(0.78, 0.84, 0.90);
-  vec3 zenith = vec3(0.15, 0.36, 0.78);
-  vec3 color = mix(horizon, zenith, pow(clamp(dir.y, 0.0, 1.0), 0.55));
-  color = mix(color, vec3(0.08, 0.20, 0.48), clamp(uAltitude / 9000.0, 0.0, 1.0) * 0.5);
+  float alt = clamp(uAltitude / 4500.0, 0.0, 1.0);
+  vec3 horizon = mix(vec3(0.78, 0.84, 0.88), vec3(0.55, 0.68, 0.82), alt);
+  vec3 zenith = mix(vec3(0.16, 0.40, 0.82), vec3(0.04, 0.16, 0.46), alt);
+  float skyT = pow(clamp(dir.y, 0.0, 1.0), 0.45);
+  vec3 color = mix(horizon, zenith, skyT);
   vec3 sunDir = normalize(vec3(0.35, 0.82, 0.28));
   float facing = max(dot(dir, sunDir), 0.0);
-  color += vec3(1.0, 0.95, 0.75) * pow(facing, 220.0);
-  color += vec3(1.0, 0.78, 0.42) * pow(facing, 6.0) * 0.28;
-  if (dir.y > 0.02) {
-    vec2 p = dir.xz / (dir.y + 0.22);
-    float clouds = puff(p, vec2(1.7, 0.35), 0.9);
-    clouds += puff(p, vec2(-1.2, 1.15), 1.1);
-    clouds += puff(p, vec2(0.15, -1.45), 0.75);
-    clouds += puff(p, vec2(2.6, -0.55), 0.62);
-    clouds *= smoothstep(0.02, 0.18, dir.y);
-    color = mix(color, vec3(0.97, 0.98, 0.99), clamp(clouds, 0.0, 0.82));
+  color += vec3(1.0, 0.72, 0.42) * pow(facing, 4.0) * 0.22 * (1.0 - skyT);
+  color += vec3(1.0, 0.96, 0.82) * pow(facing, 180.0);
+  color += vec3(1.0, 0.86, 0.55) * pow(facing, 8.0) * 0.22;
+  if (dir.y > 0.0) {
+    vec2 p = dir.xz / (dir.y + 0.18);
+    p += vec2(uTime * 0.012, uTime * 0.004);
+    float deck = fbm(p * 0.42);
+    float clouds = smoothstep(0.50, 0.72, deck);
+    float high = fbm(p * 1.15 + vec2(4.0, 2.0));
+    float cirrus = smoothstep(0.62, 0.84, high) * 0.45;
+    float fade = smoothstep(0.0, 0.16, dir.y);
+    float shade = 0.72 + 0.28 * facing;
+    vec3 cumulus = vec3(0.97, 0.98, 0.99) * shade;
+    cumulus = mix(vec3(0.62, 0.68, 0.76), cumulus, 0.55 + 0.45 * facing);
+    color = mix(color, cumulus, clamp(clouds, 0.0, 0.9) * fade);
+    color = mix(color, vec3(0.96, 0.97, 0.99), cirrus * fade * (1.0 - clouds));
   }
-  if (dir.y < 0.0) color = mix(horizon, vec3(0.34, 0.44, 0.40), clamp(-dir.y * 1.5, 0.0, 1.0));
+  if (dir.y < 0.0) color = mix(horizon, vec3(0.30, 0.40, 0.34), clamp(-dir.y * 1.6, 0.0, 1.0));
   fragColor = vec4(color, 1.0);
 }`;
 
@@ -54,6 +82,8 @@ layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec3 aColor;
 layout(location = 3) in vec2 aUv;
 uniform mat4 uViewProj;
+uniform float uTime;
+uniform int uMode;
 out vec3 vNormal;
 out vec3 vColor;
 out vec3 vPos;
@@ -61,9 +91,14 @@ out vec2 vUv;
 void main() {
   vNormal = aNormal;
   vColor = aColor;
-  vPos = aPos;
   vUv = aUv;
-  gl_Position = uViewProj * vec4(aPos, 1.0);
+  vec3 pos = aPos;
+  if (uMode == 2) {
+    float swell = sin(aPos.x * 0.16 + uTime * 1.15) * sin(aPos.z * 0.13 - uTime * 0.8);
+    pos.y += swell * 0.18;
+  }
+  vPos = pos;
+  gl_Position = uViewProj * vec4(pos, 1.0);
 }`;
 
 const SCENE_FRAG = `#version 300 es
@@ -78,16 +113,54 @@ uniform vec3 uFog;
 uniform float uFogDensity;
 uniform int uMode;
 uniform float uHalfWidth;
+uniform float uTime;
 out vec4 fragColor;
+float hash(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
 void main() {
   vec3 color = vColor;
+  float alpha = 1.0;
+  if (uMode == 0) {
+    float grit = hash(floor(vPos.xz * 0.9));
+    float fine = hash(floor(vPos.xz * 3.6 + vec2(4.0, 1.0)));
+    color *= 0.86 + 0.18 * grit + 0.08 * fine;
+  }
   if (uMode == 1) {
-    vec3 asphalt = vec3(0.17, 0.17, 0.18);
-    float edge = step(uHalfWidth - 0.4, abs(vUv.x));
-    float dash = step(0.52, fract(vUv.y / 14.0));
-    float center = step(abs(vUv.x), 0.18) * dash;
-    float marks = max(edge, center);
+    float len = max(vColor.r, 1.0);
+    float halfW = max(vColor.g * 0.5, uHalfWidth);
+    float grain = hash(vec2(floor(vUv.x * 1.5), floor(vUv.y * 0.32)));
+    vec3 asphalt = vec3(0.15, 0.15, 0.16) * (0.88 + 0.18 * grain);
+    float edge = step(halfW - 0.45, abs(vUv.x));
+    float dash = step(0.58, fract(vUv.y / 20.0));
+    float center = step(abs(vUv.x), 0.2) * dash;
+    float stripe = step(0.42, fract((vUv.x + halfW) / 2.7));
+    float keysNear = step(12.0, vUv.y) * step(vUv.y, 48.0);
+    float keysFar = step(len - 48.0, vUv.y) * step(vUv.y, len - 12.0);
+    float keys = max(keysNear, keysFar) * stripe * step(abs(vUv.x), halfW - 1.1);
+    float aimSide = step(3.4, abs(vUv.x)) * step(abs(vUv.x), 10.0);
+    float aim = step(260.0, vUv.y) * step(vUv.y, 330.0) * aimSide;
+    float zone = step(150.0, vUv.y) * step(vUv.y, 190.0) * aimSide;
+    float marks = max(max(edge, center), max(keys, max(aim, zone)));
     color = mix(asphalt, vec3(0.93, 0.93, 0.90), marks);
+  }
+  if (uMode == 2) {
+    float depth = clamp(vUv.x, 0.0, 1.0);
+    vec2 p = vPos.xz;
+    float dx = cos(p.x * 0.16 + uTime * 1.15) * sin(p.y * 0.13 - uTime * 0.8);
+    float dz = sin(p.x * 0.16 + uTime * 1.15) * cos(p.y * 0.13 - uTime * 0.8);
+    vec3 n = normalize(vec3(-dx * 0.09, 1.0, -dz * 0.09));
+    vec3 shallow = vec3(0.36, 0.66, 0.68);
+    vec3 deep = vec3(0.03, 0.16, 0.34);
+    vec3 water = mix(shallow, deep, depth);
+    float foam = smoothstep(0.28, 0.02, depth);
+    water = mix(water, vec3(0.86, 0.90, 0.92), foam * 0.72);
+    vec3 viewDir = normalize(uEye - vPos);
+    vec3 sunDir = normalize(uSun);
+    float spec = pow(max(dot(n, normalize(sunDir + viewDir)), 0.0), 96.0);
+    float fres = pow(1.0 - max(dot(n, viewDir), 0.0), 3.2);
+    color = water + spec * vec3(1.0, 0.95, 0.82) + fres * vec3(0.62, 0.76, 0.88) * 0.45;
+    alpha = mix(0.58, 0.9, max(fres, foam * 0.4));
   }
   vec3 n = normalize(vNormal);
   float hemi = clamp(n.y * 0.5 + 0.5, 0.0, 1.0);
@@ -102,7 +175,7 @@ void main() {
   }
   float dist = length(vPos - uEye);
   float fog = 1.0 - exp(-dist * uFogDensity);
-  fragColor = vec4(mix(lit, uFog, clamp(fog, 0.0, 1.0)), 1.0);
+  fragColor = vec4(mix(lit, uFog, clamp(fog, 0.0, 1.0)), alpha);
 }`;
 
 function compile(gl, type, source) {
@@ -182,6 +255,8 @@ export function createScene(gl, worldSource) {
   const terrainMesh = upload(gl, new Float32Array(VERTEX_STRIDE), new Uint32Array([0, 0, 0]));
   const farMesh = upload(gl, new Float32Array(VERTEX_STRIDE), new Uint32Array([0, 0, 0]));
   const treeMesh = upload(gl, new Float32Array(VERTEX_STRIDE));
+  const waterMesh = upload(gl, new Float32Array(VERTEX_STRIDE));
+  const fieldMesh = upload(gl, new Float32Array(VERTEX_STRIDE));
   const runwayMesh = upload(gl, new Float32Array(VERTEX_STRIDE));
   const aircraftMesh = upload(gl, new Float32Array(VERTEX_STRIDE));
   const shadowMesh = upload(gl, new Float32Array(VERTEX_STRIDE));
@@ -192,6 +267,7 @@ export function createScene(gl, worldSource) {
   let terrainInfo = null;
   let initialized = false;
   let worldId = '';
+  let clock = 0;
 
   function drawMesh(mesh, mode) {
     gl.uniform1i(gl.getUniformLocation(scene, 'uMode'), mode);
@@ -230,6 +306,10 @@ export function createScene(gl, worldSource) {
       refresh(gl, farMesh, far.vertices, far.indices);
       const trees = buildTrees(world, state.position, origin);
       refresh(gl, treeMesh, trees.vertices);
+      const water = buildWater(world, state.position, origin);
+      refresh(gl, waterMesh, water.vertices);
+      const field = buildField(world, origin);
+      refresh(gl, fieldMesh, field.vertices);
       const runwayBuilt = buildRunways(world, origin);
       refresh(gl, runwayMesh, runwayBuilt.vertices);
     }
@@ -286,6 +366,7 @@ export function createScene(gl, worldSource) {
     gl.uniform1f(gl.getUniformLocation(sky, 'uAspect'), aspect);
     gl.uniform1f(gl.getUniformLocation(sky, 'uTan'), Math.tan(fov / 2));
     gl.uniform1f(gl.getUniformLocation(sky, 'uAltitude'), altitudeOf(state.position));
+    gl.uniform1f(gl.getUniformLocation(sky, 'uTime'), clock);
     gl.depthMask(false);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.depthMask(true);
@@ -297,15 +378,24 @@ export function createScene(gl, worldSource) {
     gl.uniform3f(gl.getUniformLocation(scene, 'uFog'), 0.74, 0.82, 0.90);
     gl.uniform1f(gl.getUniformLocation(scene, 'uFogDensity'), 0.000065);
     gl.uniform1f(gl.getUniformLocation(scene, 'uHalfWidth'), runwayWidth / 2);
+    gl.uniform1f(gl.getUniformLocation(scene, 'uTime'), clock);
+    clock += Math.min(Math.max(dt, 0), 0.05);
 
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(1.0, 1.0);
     drawMesh(farMesh, 0);
     gl.disable(gl.POLYGON_OFFSET_FILL);
     drawMesh(terrainMesh, 0);
+    drawMesh(fieldMesh, 4);
     drawMesh(runwayMesh, 1);
-    drawMesh(treeMesh, 0);
-    drawMesh(shadowMesh, 0);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    drawMesh(waterMesh, 2);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+    drawMesh(treeMesh, 4);
+    drawMesh(shadowMesh, 4);
     drawMesh(aircraftMesh, 3);
     gl.bindVertexArray(null);
 
