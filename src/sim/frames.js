@@ -33,3 +33,10 @@ export function pitchOf(attitude) {
   const nose = noseInNed(attitude);
   return Math.atan2(-nose.z, Math.hypot(nose.x, nose.y));
 }
+
+// Bank is positive when the right wing is down.
+export function bankOf(attitude) {
+  const right = bodyToNed(attitude, { x: 0, y: 1, z: 0 });
+  const down = bodyToNed(attitude, { x: 0, y: 0, z: 1 });
+  return Math.atan2(right.z, down.z);
+}
