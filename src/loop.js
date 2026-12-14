@@ -11,7 +11,12 @@ export function consumeSteps(accumulator, frameDt) {
   };
 }
 
-export function startLoop(step, render) {
+export function frameBudget(accumulator, frameDt, paused = false) {
+  if (paused) return { accumulator: 0, steps: 0 };
+  return consumeSteps(accumulator, frameDt);
+}
+
+export function startLoop(step, render, isPaused = () => false) {
   let accumulator = 0;
   let steps = 0;
   let last = performance.now();
@@ -19,12 +24,19 @@ export function startLoop(step, render) {
 
   function tick(now) {
     handle = requestAnimationFrame(tick);
-    const consumed = consumeSteps(accumulator, (now - last) / 1000);
+    const paused = Boolean(isPaused());
+    const consumed = frameBudget(accumulator, (now - last) / 1000, paused);
     last = now;
     accumulator = consumed.accumulator;
-    for (let i = 0; i < consumed.steps; i += 1) step(FIXED_DT);
-    steps += consumed.steps;
-    render({ steps, alpha: accumulator / FIXED_DT });
+    if (paused) step(0);
+    else {
+      for (let i = 0; i < consumed.steps; i += 1) {
+        step(FIXED_DT);
+        if (isPaused()) break;
+        steps += 1;
+      }
+    }
+    render({ steps, alpha: paused ? 0 : accumulator / FIXED_DT, paused });
   }
 
   handle = requestAnimationFrame(tick);
