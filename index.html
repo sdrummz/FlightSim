@@ -8,7 +8,8 @@
     html, body {
       margin: 0;
       height: 100%;
-      background: #7eb8e8;
+      background: #101820;
+      overflow: hidden;
     }
 
     #view {
@@ -17,32 +18,33 @@
       height: 100%;
     }
 
-    #status {
+    #panel {
       position: fixed;
-      left: 12px;
-      bottom: 12px;
-      margin: 0;
-      color: #102030;
-      font: 14px/1.4 ui-sans-serif, system-ui, sans-serif;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      width: 100%;
+      height: 168px;
+      display: block;
     }
 
-    #telemetry {
+    #status {
       position: fixed;
-      left: 12px;
-      top: 12px;
+      top: 18px;
+      left: 0;
+      right: 0;
       margin: 0;
-      color: #102030;
-      font: 14px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
-      white-space: pre;
-      background: rgba(232, 242, 250, 0.72);
-      padding: 6px 8px;
+      text-align: center;
+      color: #f4f7fb;
+      font: 600 22px/1.3 ui-sans-serif, system-ui, sans-serif;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
     }
   </style>
 </head>
 <body>
   <canvas id="view"></canvas>
-  <pre id="telemetry">Starting…</pre>
-  <p id="status">Starting…</p>
+  <canvas id="panel"></canvas>
+  <p id="status"></p>
   <script type="module" src="src/main.js"></script>
 </body>
 </html>
