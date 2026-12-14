@@ -11,6 +11,7 @@ import {
   startFlight,
 } from './game/session.js';
 import { commandElevator, createKeyboard, keyDown, keyUp, stepKeyboard } from './input/keyboard.js';
+import { createGamepad, pollGamepad } from './input/gamepad.js';
 import { startLoop } from './loop.js';
 import { createScene } from './render/scene.js';
 import { longitudinalForces } from './sim/aero.js';
@@ -31,6 +32,7 @@ const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, preserv
 const panelCtx = panel.getContext('2d');
 
 const keyboard = createKeyboard();
+const gamepad = createGamepad();
 const horn = createStallHorn();
 const session = createSession(builtInWorld);
 let seenReset = 0;
@@ -394,7 +396,7 @@ if (!gl) {
       (dt) => {
         if (session.phase === 'home' || session.phase === 'report' || !session.flight) return;
         const aircraft = aircraftNow();
-        stepKeyboard(keyboard, dt, aircraft);
+        stepKeyboard(keyboard, dt, aircraft, pollGamepad(gamepad));
         if (keyboard.resetCount !== seenReset) {
           seenReset = keyboard.resetCount;
           restartFlight(session);

@@ -24,6 +24,7 @@ export const CONTROL_LINES = [
   ['Trim', '[ / ]', 'Nose up and nose down. Stays where you leave it.'],
   ['Camera', 'C', 'Chase, then cockpit.'],
   ['Pause', 'P', 'Open or close the pause menu.'],
+  ['Gamepad', 'Stick', 'Left stick flies. Bumpers rudder. Triggers step thrust 0–10.'],
 ];
 
 export function defaultChoices(world) {
