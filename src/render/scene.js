@@ -144,7 +144,8 @@ function refresh(gl, mesh, vertices, indices = null) {
   }
 }
 
-export function createScene(gl, world) {
+export function createScene(gl, worldSource) {
+  const currentWorld = () => (typeof worldSource === 'function' ? worldSource() : worldSource);
   const sky = program(gl, SKY_VERT, SKY_FRAG);
   const scene = program(gl, SCENE_VERT, SCENE_FRAG);
   const skyVao = gl.createVertexArray();
@@ -167,7 +168,7 @@ export function createScene(gl, world) {
   let origin = createOrigin();
   let terrainInfo = null;
   let initialized = false;
-  const runwayWidth = world.airports[0].runways[0].width;
+  let worldId = '';
 
   function drawMesh(mesh, mode) {
     gl.uniform1i(gl.getUniformLocation(scene, 'uMode'), mode);
@@ -177,10 +178,17 @@ export function createScene(gl, world) {
   }
 
   function draw(state, dt, steps, view = 'chase') {
+    const world = currentWorld();
+    if (world.id !== worldId) {
+      worldId = world.id;
+      terrainInfo = null;
+      initialized = false;
+    }
     if (!initialized) {
       origin = createOrigin(state.position);
       initialized = true;
     }
+    const runwayWidth = world.airports[0].runways[0].width;
     const nextOrigin = rebaseOrigin(origin, state.position);
     const rebased = nextOrigin !== origin;
     origin = nextOrigin;

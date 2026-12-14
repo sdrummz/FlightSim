@@ -87,19 +87,66 @@ export function tripFuel(fuel, seconds) {
   return fuel.rate * Math.max(0, seconds);
 }
 
+function feet(meters) {
+  return Math.round(meters / 0.3048);
+}
+
+function formatHeading(heading) {
+  const rounded = Math.round(heading * 10) / 10;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+}
+
+export function describeAirports(world) {
+  const lines = [`Seed ${world?.seed ?? ''}`];
+  const airports = world?.airports ?? [];
+  for (const airport of airports) {
+    const runway = airport.runways[0];
+    lines.push(
+      `${airport.name}, ${feet(airport.elevation)} ft, runway ${runway.name} heading ${formatHeading(runway.heading)}°, ${feet(runway.length)} ft`,
+    );
+  }
+  const distances = [];
+  for (let i = 0; i < airports.length; i += 1) {
+    for (let j = i + 1; j < airports.length; j += 1) {
+      distances.push(Math.hypot(
+        airports[i].position.x - airports[j].position.x,
+        airports[i].position.y - airports[j].position.y,
+      ) / NM);
+    }
+  }
+  if (distances.length) {
+    lines.push(`Airports ${Math.min(...distances).toFixed(1)} to ${Math.max(...distances).toFixed(1)} nm apart`);
+  }
+  return lines;
+}
+
+function takeoffWarning(choices, aircraft, airport) {
+  const runway = airport?.runways[0];
+  if (choices.fidelity !== 'realistic' || aircraft?.engine !== 'jet' || !runway) return '';
+  const short = runway.length < 1500;
+  const high = airport.elevation >= 2000 * 0.3048;
+  if (short && high) return 'This runway is short and high for the jet in realistic mode.';
+  if (short) return 'This runway is short for the jet in realistic mode.';
+  if (high) return 'This runway is high for the jet in realistic mode.';
+  return '';
+}
+
 export function describeBriefing(choices, world, aircraft) {
   const wind = 'Wind calm, 0 kt';
+  const worldLines = describeAirports(world);
   if (choices.mode !== 'cross') {
     const airport = findAirport(world, choices.airportId);
     const runway = airport?.runways[0];
     return {
       title: 'Free flight',
       lines: [
+        ...worldLines,
         airport ? airport.name : 'Choose an airport',
-        runway ? `Runway ${runway.name}, heading ${runway.heading}°` : '',
+        runway ? `Runway ${runway.name}, heading ${formatHeading(runway.heading)}°` : '',
         choices.spawn === 'airborne' ? 'Airborne, trimmed' : 'On the runway',
         wind,
         'No score. Reset returns to this spawn.',
+        takeoffWarning(choices, aircraft, airport),
       ].filter(Boolean),
     };
   }
@@ -108,7 +155,7 @@ export function describeBriefing(choices, world, aircraft) {
   if (!departure || !destination || departure.id === destination.id) {
     return {
       title: 'Cross country',
-      lines: ['Choose two different airports.'],
+      lines: [...worldLines, 'Choose two different airports.'],
     };
   }
   const runway = departure.runways[0];
@@ -121,8 +168,9 @@ export function describeBriefing(choices, world, aircraft) {
   const needed = tripFuel(fuel, ete);
   const enough = !fuel.burn || fuel.capacity >= needed + fuel.reserve;
   const lines = [
+    ...worldLines,
     `${departure.name} to ${destination.name}`,
-    `Depart runway ${runway.name}, heading ${runway.heading}°`,
+    `Depart runway ${runway.name}, heading ${formatHeading(runway.heading)}°`,
     `${(distance / NM).toFixed(1)} nm`,
     `About ${Math.max(1, Math.round(ete / 60))} min at cruise`,
     wind,
@@ -135,9 +183,8 @@ export function describeBriefing(choices, world, aircraft) {
   } else {
     lines.push('Fuel burn off');
   }
-  if (choices.fidelity === 'realistic' && aircraft.engine === 'jet' && runway.length < 1500) {
-    lines.push('This runway is short for the jet in realistic mode.');
-  }
+  const warning = takeoffWarning(choices, aircraft, departure);
+  if (warning) lines.push(warning);
   return {
     title: 'Cross country',
     distanceNm: distance / NM,

@@ -16,6 +16,8 @@ import { createScene } from './render/scene.js';
 import { longitudinalForces } from './sim/aero.js';
 import { step } from './sim/integrate.js';
 import { drawPanel, panelReading } from './ui/instruments.js';
+import { freshSeed, generateWorld } from './world/generate.js';
+import { readHistory, rememberWorld } from './world/history.js';
 import { builtInWorld } from './world/terrain.js';
 
 const canvas = document.querySelector('#view');
@@ -27,10 +29,9 @@ const reportCard = document.querySelector('#report');
 const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, preserveDrawingBuffer: true });
 const panelCtx = panel.getContext('2d');
 
-const world = builtInWorld;
 const keyboard = createKeyboard();
 const horn = createStallHorn();
-const session = createSession(world);
+const session = createSession(builtInWorld);
 let seenReset = 0;
 
 const flightKeys = [
@@ -41,6 +42,8 @@ const flightKeys = [
 const fields = {
   aircraft: document.querySelector('#aircraft'),
   world: document.querySelector('#world'),
+  generate: document.querySelector('#generate'),
+  seed: document.querySelector('#seed-line'),
   airport: document.querySelector('#airport'),
   departure: document.querySelector('#departure'),
   destination: document.querySelector('#destination'),
@@ -106,13 +109,56 @@ function writeChoices(choices) {
   fields.destination.value = choices.destinationId;
 }
 
+function storage() {
+  try {
+    return localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function resolveWorld(id) {
+  if (!id || id === builtInWorld.id) return builtInWorld;
+  const seed = id.startsWith('seed:') ? id.slice('seed:'.length) : id;
+  return generateWorld(seed);
+}
+
+function fillAirports(next) {
+  const options = next.airports.map((airport) => ({
+    value: airport.id,
+    label: airport.name,
+  }));
+  const destination = options[1]?.value ?? options[0].value;
+  fillSelect(fields.airport, options, options[0].value);
+  fillSelect(fields.departure, options, options[0].value);
+  fillSelect(fields.destination, options, destination);
+}
+
+function fillWorlds(selected) {
+  const recent = readHistory(storage());
+  const options = [
+    { value: builtInWorld.id, label: builtInWorld.name },
+    ...recent.map((item) => ({
+      value: item.id,
+      label: `${item.name} · ${item.seed}`,
+    })),
+  ];
+  fillSelect(fields.world, options, selected);
+}
+
 function refreshHome() {
-  const choices = readChoices();
+  let choices = readChoices();
+  if (choices.worldId !== session.world.id) {
+    session.world = resolveWorld(choices.worldId);
+    fillAirports(session.world);
+    choices = readChoices();
+  }
   Object.assign(session.choices, choices);
   const aircraft = airplaneById(choices.aircraftId);
-  const briefing = describeBriefing(choices, world, aircraft);
+  const briefing = describeBriefing(choices, session.world, aircraft);
   fields.briefing.textContent = [briefing.title, ...briefing.lines].join('\n');
-  const ready = canStart(choices, world);
+  fields.seed.textContent = `Seed ${session.world.seed}`;
+  const ready = canStart(choices, session.world);
   fields.start.disabled = !ready;
   fields.freeOptions.hidden = choices.mode !== 'free';
   fields.crossOptions.hidden = choices.mode !== 'cross';
@@ -161,7 +207,7 @@ function showPause() {
     mode,
     choices.fidelity,
     aircraft.name,
-    world.name,
+    session.world.name,
   ].join(' · ');
   pauseMenu.hidden = false;
   reportCard.hidden = true;
@@ -195,7 +241,7 @@ function showReport() {
 
 function beginFlight() {
   refreshHome();
-  if (!canStart(session.choices, world)) return;
+  if (!canStart(session.choices, session.world)) return;
   startFlight(session);
   seenReset = keyboard.resetCount;
   applyControls(session.flight.controls);
@@ -260,17 +306,22 @@ fillSelect(fields.aircraft, airplanes.map((aircraft) => ({
   value: aircraft.id,
   label: airplaneLabels[aircraft.id] ?? aircraft.name,
 })), session.choices.aircraftId);
-fillSelect(fields.world, [{ value: world.id, label: world.name }], world.id);
-const airportOptions = world.airports.map((airport) => ({
-  value: airport.id,
-  label: airport.name,
-}));
-fillSelect(fields.airport, airportOptions, session.choices.airportId);
-fillSelect(fields.departure, airportOptions, session.choices.departureId);
-fillSelect(fields.destination, airportOptions, session.choices.destinationId);
+fillWorlds(session.choices.worldId);
+fillAirports(session.world);
+fields.airport.value = session.choices.airportId;
+fields.departure.value = session.choices.departureId;
+fields.destination.value = session.choices.destinationId;
 fillControls(document.querySelector('#controls'));
 fillControls(document.querySelector('#pause-controls'));
 home.addEventListener('change', refreshHome);
+fields.generate.addEventListener('click', () => {
+  const next = generateWorld(freshSeed());
+  rememberWorld(storage(), next);
+  session.world = next;
+  fillWorlds(next.id);
+  fillAirports(next);
+  refreshHome();
+});
 fields.start.addEventListener('click', beginFlight);
 document.querySelector('#resume').addEventListener('click', () => {
   if (session.phase !== 'paused') return;
@@ -321,7 +372,7 @@ if (!gl) {
   window.addEventListener('resize', resize);
   let scene = null;
   try {
-    scene = createScene(gl, world);
+    scene = createScene(gl, () => session.world);
   } catch (error) {
     status.hidden = false;
     status.textContent = error.message;
@@ -345,8 +396,8 @@ if (!gl) {
         if (session.phase === 'paused') session.phase = 'flying';
         if (dt === 0) return;
         const command = inputs();
-        session.flight.state = step(session.flight.state, dt, command, world);
-        const forces = longitudinalForces(session.flight.state, aircraft, command, world);
+        session.flight.state = step(session.flight.state, dt, command, session.world);
+        const forces = longitudinalForces(session.flight.state, aircraft, command, session.world);
         observeFlight(session, session.flight.state, aircraft, forces, dt, command.detent / 10);
         if (session.phase === 'report') keyboard.controls.paused = true;
       },
@@ -354,7 +405,7 @@ if (!gl) {
         const snapshot = {
           phase: session.phase,
           choices: { ...session.choices },
-          canStart: canStart(session.choices, world),
+          canStart: canStart(session.choices, session.world),
           card: session.card,
           gateArmed: session.gateArmed,
           steps,
@@ -370,7 +421,7 @@ if (!gl) {
         const controls = keyboard.controls;
         const aircraft = aircraftNow();
         const command = inputs();
-        const forces = longitudinalForces(session.flight.state, aircraft, command, world);
+        const forces = longitudinalForces(session.flight.state, aircraft, command, session.world);
         const reading = panelReading(session.flight.state, controls, forces, aircraft, session.navigation);
         const drawn = scene.draw(session.flight.state, 1 / 60, steps, controls.camera);
         drawPanel(panelCtx, reading, panel.clientWidth, panel.clientHeight);

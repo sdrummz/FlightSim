@@ -1,11 +1,35 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { jet } from '../src/aircraft/jet.js';
+import { trainer } from '../src/aircraft/trainer.js';
+import {
+  canStart,
+  createSession,
+  defaultChoices,
+  describeBriefing,
+  observeFlight,
+  returnHome,
+  startFlight,
+} from '../src/game/session.js';
 import { builtInWorld } from '../src/world/terrain.js';
 import {
   generateWorld,
   headingSpread,
   worldReport,
 } from '../src/world/generate.js';
+import { HISTORY_KEY, readHistory, rememberWorld } from '../src/world/history.js';
+
+function memoryStorage(initial) {
+  const map = new Map(initial ?? []);
+  return {
+    getItem(key) {
+      return map.has(key) ? map.get(key) : null;
+    },
+    setItem(key, value) {
+      map.set(key, String(value));
+    },
+  };
+}
 
 const SEEDS = [
   'a', 'b', 'c', '0', 'flight', 'zzzzzz', 'phase-10', ' ',
@@ -74,6 +98,69 @@ test('every generated runway is level from threshold to far end', () => {
     }
     assert.equal(world.height(airport.position.x, airport.position.y), airport.elevation);
   }
+});
+
+test('recent seeds keep the newest eight and the same seed still rebuilds', () => {
+  const storage = memoryStorage();
+  const worlds = [];
+  for (let i = 0; i < 9; i += 1) {
+    const world = generateWorld(`kept-${i}`);
+    worlds.push(world);
+    rememberWorld(storage, world);
+  }
+  let recent = readHistory(storage);
+  assert.equal(recent.length, 8);
+  assert.equal(recent[0].seed, 'kept-8');
+  assert.equal(recent.at(-1).seed, 'kept-1');
+  rememberWorld(storage, worlds[3]);
+  recent = readHistory(storage);
+  assert.equal(recent[0].seed, 'kept-3');
+  assert.equal(recent.filter((item) => item.seed === 'kept-3').length, 1);
+  assert.deepEqual(generateWorld(recent[0].seed).airports, worlds[3].airports);
+  rememberWorld(storage, builtInWorld);
+  assert.equal(readHistory(storage).some((item) => item.seed === 'built-in'), false);
+  assert.deepEqual(readHistory(memoryStorage([[HISTORY_KEY, 'not-json']])), []);
+});
+
+test('a generated world starts a cross-country and the briefing names the seed', () => {
+  const generated = generateWorld('cross-seed');
+  const session = createSession(generated, {
+    ...defaultChoices(generated),
+    mode: 'cross',
+  });
+  assert.equal(canStart(session.choices, generated), true);
+  startFlight(session);
+  observeFlight(session, session.flight.state, trainer);
+  const runway = generated.airports[0].runways[0];
+  const heading = runway.heading * Math.PI / 180;
+  const along = {
+    x: session.flight.state.position.x - runway.threshold.x,
+    y: session.flight.state.position.y - runway.threshold.y,
+  };
+  assert.ok(Math.abs(along.x * Math.cos(heading) + along.y * Math.sin(heading) - 40) < 1);
+  assert.ok(session.navigation.distanceNm >= 15 && session.navigation.distanceNm <= 80);
+  returnHome(session);
+  assert.equal(session.phase, 'home');
+  assert.equal(session.choices.worldId, generated.id);
+  startFlight(session);
+  assert.equal(session.phase, 'flying');
+  assert.equal(session.world.seed, 'cross-seed');
+
+  const briefing = describeBriefing(session.choices, generated, trainer);
+  assert.ok(briefing.lines.some((line) => line.includes('Seed cross-seed')));
+  for (const airport of generated.airports) {
+    assert.ok(briefing.lines.some((line) => line.includes(airport.name)));
+  }
+
+  const high = generated.airports.find((airport) => airport.elevation >= 600);
+  const elsewhere = generated.airports.find((airport) => airport.id !== high.id);
+  const warned = describeBriefing({
+    mode: 'cross',
+    fidelity: 'realistic',
+    departureId: high.id,
+    destinationId: elsewhere.id,
+  }, generated, jet);
+  assert.ok(warned.lines.some((line) => line.includes('high')));
 });
 
 test('generating a world leaves the built-in test world alone', () => {
