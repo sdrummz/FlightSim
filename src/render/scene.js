@@ -77,6 +77,8 @@ void main() {
 }`;
 
 const SCENE_VERT = `#version 300 es
+precision highp float;
+precision highp int;
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec3 aColor;
@@ -95,7 +97,7 @@ void main() {
   vec3 pos = aPos;
   if (uMode == 2) {
     float swell = sin(aPos.x * 0.16 + uTime * 1.15) * sin(aPos.z * 0.13 - uTime * 0.8);
-    pos.y += swell * 0.18;
+    pos.y += swell * 0.04;
   }
   vPos = pos;
   gl_Position = uViewProj * vec4(pos, 1.0);
@@ -103,6 +105,7 @@ void main() {
 
 const SCENE_FRAG = `#version 300 es
 precision highp float;
+precision highp int;
 in vec3 vNormal;
 in vec3 vColor;
 in vec3 vPos;

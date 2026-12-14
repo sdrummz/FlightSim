@@ -410,7 +410,7 @@ function addBlade(list, hub, angle, length, rootChord, color, tip) {
     const t = i / (stations - 1);
     const radius = 0.12 + (length - 0.12) * t;
     const chord = rootChord * (1 - 0.55 * t);
-    const twist = 0.62 * (1 - t) + 0.18;
+    const twist = 0.28 * (1 - t) + 0.08;
     const upRow = [];
     const loRow = [];
     const paint = t > 0.86 ? tip : color;
@@ -567,7 +567,7 @@ function trainerAirframe(steps, view, options) {
     { x: 1.4, ry: 0.16, rz: 0.12, cz: -0.28 },
   ], GLASS, 8);
   addSpinner(list, 2.98, 3.58, 0, 0.12, 0.16, cream);
-  addProp(list, { x: 3.08, y: 0, z: 0.12 }, 2, 0.98, 0.16, steps, 0.85);
+  addProp(list, { x: 3.08, y: 0, z: 0.12 }, 2, 0.98, 0.22, steps, 0.85);
   addGear(list, options.aircraft, options.aircraft.gearFixed || options.gearDown !== false);
   return list;
 }
@@ -641,7 +641,7 @@ function complexAirframe(steps, view, options) {
     { x: 1.75, ry: 0.1, rz: 0.08, cz: -0.22 },
   ], GLASS, 8);
   addSpinner(list, 3.22, 3.92, 0, 0.1, 0.15, white);
-  addProp(list, { x: 3.32, y: 0, z: 0.1 }, 3, 0.92, 0.13, steps, 0.95);
+  addProp(list, { x: 3.32, y: 0, z: 0.1 }, 3, 0.92, 0.18, steps, 0.95);
   addGear(list, options.aircraft, options.gearDown !== false);
   return list;
 }
