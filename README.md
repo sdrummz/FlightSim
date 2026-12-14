@@ -1,6 +1,8 @@
 # FlightSim
 
-A browser flight simulator. Phase 0 is a 120 Hz simulation clock and a WebGL2 view.
+A browser flight simulator. The simulation runs at 120 Hz on a fixed step, and the view is WebGL2.
+
+Phase 2 drops a gravity-only brick and shows altitude, pitch, heading, and the quaternion norm.
 
 ```bash
 npm test
