@@ -17,13 +17,19 @@ function padBlend(airport, x, y) {
   return t * t * (3 - 2 * t);
 }
 
-export function terrainHeight(x, y, airports = [harbor, north]) {
-  let height = harbor.elevation + hills(x, y);
+// Blend the surrounding height toward each airport elevation. Inside the
+// inner pad the result is exactly that elevation, so the runway is level.
+export function stampPads(base, x, y, airports) {
+  let height = base;
   for (const airport of airports) {
     const blend = padBlend(airport, x, y);
     height = airport.elevation + (height - airport.elevation) * blend;
   }
   return height;
+}
+
+export function terrainHeight(x, y, airports = [harbor, north]) {
+  return stampPads(harbor.elevation + hills(x, y), x, y, airports);
 }
 
 export function createBuiltInWorld() {

@@ -1,6 +1,6 @@
 ---
 name: FlightSim
-overview: Browser flight simulator with a realistic 6-degree-of-freedom flight model, three fidelity modes, a homepage, and free-flight and cross-country modes. Phases 1 through 9 are delivered: the simulation clock, the WebGL2 view, a gravity-only rigid body, longitudinal flight with trim, six-degree flight with flaps, takeoff and landing on the runway, the visible airplane, flight from the keyboard and instrument panel, three airplanes at three difficulties, and the homepage with free flight and cross-country. Remaining phases build generated worlds, wind, and the gamepad.
+overview: Browser flight simulator with a realistic 6-degree-of-freedom flight model, three fidelity modes, a homepage, and free-flight and cross-country modes. Phases 1 through 10 are delivered: the simulation clock, the WebGL2 view, a gravity-only rigid body, longitudinal flight with trim, six-degree flight with flaps, takeoff and landing on the runway, the visible airplane, flight from the keyboard and instrument panel, three airplanes at three difficulties, the homepage with free flight and cross-country, and seeded worlds. Remaining phases build wind and the gamepad.
 todos:
   - id: phase-1-repo
     content: Create the FlightSim project, local git history, and GitHub remote
@@ -43,7 +43,7 @@ todos:
     status: completed
   - id: phase-10-worlds
     content: Generate seeded worlds, keep recent seeds, and fly them from the homepage
-    status: pending
+    status: completed
   - id: phase-11-wind
     content: Add session wind, engine and wind audio, and gamepad input
     status: pending
@@ -56,7 +56,7 @@ This is the working plan for the browser flight simulator in `/Users/scott/Docum
 
 The game is cartoonish to look at and serious to fly. Graphics stay simple. The flight model is a genuine rigid-body airplane, and the challenge comes from handling, stall, landing, and airplane type. Difficulty is three ways of evaluating that same model: arcade, normal, and realistic.
 
-A later worker can start from this file alone. Phases 1 through 9 are done. The next implementation phase is Phase 10.
+A later worker can start from this file alone. Phases 1 through 10 are done. The next implementation phase is Phase 11.
 
 ## What Phase 1 delivered
 
@@ -182,6 +182,27 @@ Phase 9 opens on a homepage and keeps the WebGL view hidden until Start. S still
 - Cross-country shows bearing and distance on the panel and the status line. The approach gate is inside 5 nm of the destination, below 450 m above the field, at least 8 m up, and within 30° of the runway heading. Climbing back above that altitude resets the gate. The first main-gear contact after the gate fills the landing report. A landing away from that gate does not end the trip. Free flight has no score and no win: a landing there leaves you in the flight.
 - Arcade turns the report into a 0–100 score with wide bands. Normal shows pass or fail. Realistic also fails a runway excursion or a stall on short final. A crash card shows the reason from the simulation.
 - Realistic cross-country burns fuel. The capacity is 12% of the airplane's mass, the reserve is 20% of that, and the briefing checks the trip against a 90 minute cruise endurance. Arcade and normal leave the weight alone. The wind line says calm. The wind does not push the airplane yet.
+
+## What Phase 10 delivered
+
+Phase 10 turns Generate new world on. The built-in world is still the automated-test world: Harbor Field and North Field, unchanged.
+
+- `src/world/generate.js` is a pure function of the seed string. It hashes the seed, draws four sine-hill terms, assigns the four roles, then places the airports. The same seed rebuilds the same names, airports, and height samples.
+- Each generated world has four airports. One runway is at least 5,000 ft, one is at most 3,000 ft, the field elevations differ by at least 2,000 ft, and the runway orientations are not all within 20° of each other. Every pair is 15 to 80 nm apart, inside a region about 200 nm across. A flat pad is stamped into the height function so each runway is level.
+- Names come from syllable lists in that file. A short blocklist redraws a word that would contain a slur. The seed is shown on the homepage and in the briefing, with each airport's elevation, heading, and length, and the distance spread between airports.
+- About eight recent seeds are kept in `localStorage` under `flightsim.recentWorlds`. Choosing one rebuilds that world. Returning from a flight keeps the same world selected, so Start flies that seed again. A reload restores the list and opens on the built-in world.
+- The scene reads the world in use at draw time and rebuilds the terrain when that world changes. The flight step uses the same world.
+- A realistic jet on a short runway, or on the high field, gets a briefing warning and can still start.
+
+Judgment calls, so the next phase does not undo them:
+
+- The high field and the short runway on the built-in world are still Phase 11. Generated worlds carry those roles for now.
+- Every generated runway is 30 m wide, matching the built-in runways, so the centerline shader can keep one half-width.
+- Placement tries rejection sampling first. If a seed cannot place four points, it falls back to a jittered diamond and then a fixed diamond that still meets the separation rules, so generation does not fail.
+- Heading spread is measured on runway orientation modulo 180, so opposite ends of the same alignment count as the same direction.
+- The high airport is a flat pad blended in over about 2.2 km. The hills stay small, so the high field reads as a mesa rather than a mountain range.
+- The far plane stays 18 km. A destination 15 to 80 nm away is not drawn until the camera is within that distance. Bearing and distance still show, and the fog would hide it at that range anyway.
+- Wind is still calm and does not push the airplane.
 
 ## Decisions
 
@@ -635,8 +656,10 @@ Exit: a flight cannot begin with a missing choice or with the same airport twice
 
 ### Phase 10 — Generated worlds
 
+Completed. Generate new world is on, and the built-in seed is still the automated-test world.
+
 - Seeded terrain, four constrained airports, names, the seed on the homepage, and `localStorage` history.
-- The built-in seed stays the automated-test world.
+- The built-in seed stays the automated-test world. Harbor Field and North Field are unchanged. The high built-in airport is still Phase 11.
 
 Exit: the same seed produces the same airports and the same height samples. A generated world always contains the long runway, the short runway, the elevation split, and differing headings. The homepage can generate one, fly a cross-country on it, return, and fly that seed again.
 
