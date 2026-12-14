@@ -3,8 +3,14 @@ import { createState } from '../sim/state.js';
 import { nedToBody } from '../sim/frames.js';
 import { trim } from '../sim/trim.js';
 
+function runwayOf(world, options = {}) {
+  if (options.runway) return options.runway;
+  if (options.airport) return options.airport.runways[0];
+  return world.airports[0].runways[0];
+}
+
 export function parkedOnRunway(aircraft, world, options = {}) {
-  const runway = world.airports[0].runways[0];
+  const runway = runwayOf(world, options);
   const heading = (options.heading ?? runway.heading) * Math.PI / 180;
   const along = options.along ?? 40;
   const frame = {
@@ -39,7 +45,7 @@ export function parkedOnRunway(aircraft, world, options = {}) {
 }
 
 export function airborneTrimmed(aircraft, world, options = {}) {
-  const runway = world.airports[0].runways[0];
+  const runway = runwayOf(world, options);
   const speed = options.speed ?? aircraft.cruiseSpeed;
   const altitude = options.altitude ?? aircraft.cruiseAltitude;
   const flaps = options.flaps ?? 'clean';
@@ -73,7 +79,7 @@ export function airborneTrimmed(aircraft, world, options = {}) {
 }
 
 export function approachState(aircraft, world, options = {}) {
-  const runway = world.airports[0].runways[0];
+  const runway = runwayOf(world, options);
   const heading = runway.heading * Math.PI / 180;
   const speed = options.speed ?? 32.1;
   const height = options.height ?? 42;

@@ -1,4 +1,4 @@
-import { harbor } from './airports.js';
+import { harbor, north } from './airports.js';
 
 // Terrain height is a pure function of north and east, in meters.
 // A few summed hills are blended flat inside the airport pad so the runway is level.
@@ -17,7 +17,7 @@ function padBlend(airport, x, y) {
   return t * t * (3 - 2 * t);
 }
 
-export function terrainHeight(x, y, airports = [harbor]) {
+export function terrainHeight(x, y, airports = [harbor, north]) {
   let height = harbor.elevation + hills(x, y);
   for (const airport of airports) {
     const blend = padBlend(airport, x, y);
@@ -27,9 +27,10 @@ export function terrainHeight(x, y, airports = [harbor]) {
 }
 
 export function createBuiltInWorld() {
-  const airports = [harbor];
+  const airports = [harbor, north];
   return {
     id: 'built-in',
+    name: 'Built-in world',
     seed: 'built-in',
     airports,
     wind: { x: 0, y: 0, z: 0 },

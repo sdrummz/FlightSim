@@ -1,7 +1,7 @@
 import { lookAt, multiply, perspective } from '../math/mat4.js';
 import { altitudeOf } from '../sim/frames.js';
 import { cockpitTarget, createChase, updateChase } from './camera.js';
-import { buildAircraft, buildRunway, buildShadow, buildTerrain, VERTEX_STRIDE } from './mesh.js';
+import { buildAircraft, buildRunways, buildShadow, buildTerrain, VERTEX_STRIDE } from './mesh.js';
 import { createOrigin, nedDirectionToRender, nedToRender, rebaseOrigin } from './origin.js';
 
 const SKY_VERT = `#version 300 es
@@ -167,7 +167,7 @@ export function createScene(gl, world) {
   let origin = createOrigin();
   let terrainInfo = null;
   let initialized = false;
-  const runway = world.airports[0].runways[0];
+  const runwayWidth = world.airports[0].runways[0].width;
 
   function drawMesh(mesh, mode) {
     gl.uniform1i(gl.getUniformLocation(scene, 'uMode'), mode);
@@ -195,7 +195,7 @@ export function createScene(gl, world) {
     if (moved) {
       terrainInfo = buildTerrain(world, state.position, origin);
       refresh(gl, terrainMesh, terrainInfo.vertices, terrainInfo.indices);
-      const runwayBuilt = buildRunway(runway, world, origin);
+      const runwayBuilt = buildRunways(world, origin);
       refresh(gl, runwayMesh, runwayBuilt.vertices);
     }
 
@@ -261,7 +261,7 @@ export function createScene(gl, world) {
     gl.uniform3f(gl.getUniformLocation(scene, 'uEye'), eye.x, eye.y, eye.z);
     gl.uniform3f(gl.getUniformLocation(scene, 'uFog'), 0.72, 0.82, 0.90);
     gl.uniform1f(gl.getUniformLocation(scene, 'uFogDensity'), 0.00018);
-    gl.uniform1f(gl.getUniformLocation(scene, 'uHalfWidth'), runway.width / 2);
+    gl.uniform1f(gl.getUniformLocation(scene, 'uHalfWidth'), runwayWidth / 2);
 
     drawMesh(terrainMesh, 0);
     drawMesh(runwayMesh, 1);

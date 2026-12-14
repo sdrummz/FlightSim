@@ -1,3 +1,4 @@
+import { nearestRunway } from '../world/airports.js';
 import { atmosphere } from '../sim/atmosphere.js';
 import { altitudeOf, headingOf, bodyToNed } from '../sim/frames.js';
 import { envelopeEvent, gearForces, gearLimitMetersPerSecond, wingStrike } from '../sim/ground.js';
@@ -116,7 +117,7 @@ export function observeGround(previous, next, inputs, world) {
   }
 
   if (arriving && mainContact && !previous.landingReport) {
-    const runway = world.airports?.[0]?.runways?.[0];
+    const runway = nearestRunway(world, next.position);
     if (runway) {
       observed.landingReport = landingReport(
         next,
