@@ -9,7 +9,8 @@
       margin: 0;
       height: 100%;
       background: #101820;
-      overflow: hidden;
+      color: #f4f7fb;
+      font: 16px/1.45 ui-sans-serif, system-ui, sans-serif;
     }
 
     #view {
@@ -38,13 +39,269 @@
       color: #f4f7fb;
       font: 600 22px/1.3 ui-sans-serif, system-ui, sans-serif;
       text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+      pointer-events: none;
+    }
+
+    canvas[hidden], #panel[hidden], #status[hidden], [hidden] {
+      display: none !important;
+    }
+
+    #home, #pause, #report {
+      position: fixed;
+      inset: 0;
+      overflow: auto;
+      z-index: 2;
+    }
+
+    #home {
+      background: #101820;
+    }
+
+    #pause, #report {
+      background: rgba(8, 12, 18, 0.72);
+    }
+
+    .sheet {
+      width: min(760px, calc(100% - 32px));
+      margin: 28px auto 88px;
+      padding: 8px 8px 28px;
+    }
+
+    .start-bar {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 3;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 16px;
+      padding: 12px 16px 14px;
+      background: #101820;
+      border-top: 1px solid #2c3a4a;
+    }
+
+    h1 {
+      font-size: 32px;
+      font-weight: 650;
+      letter-spacing: 0.02em;
+      margin: 12px 0 4px;
+    }
+
+    .lede, .hint {
+      color: #b7c3d2;
+      margin: 0 0 16px;
+    }
+
+    fieldset {
+      border: 1px solid #2c3a4a;
+      border-radius: 10px;
+      margin: 0 0 14px;
+      padding: 12px 14px 14px;
+    }
+
+    legend {
+      padding: 0 6px;
+      color: #d5deea;
+    }
+
+    label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin: 6px 14px 6px 0;
+    }
+
+    select, button {
+      font: inherit;
+      color: #f4f7fb;
+      background: #1a2430;
+      border: 1px solid #3a4b5e;
+      border-radius: 8px;
+      padding: 8px 12px;
+    }
+
+    select {
+      min-width: 220px;
+    }
+
+    button {
+      cursor: pointer;
+      background: #f2c14e;
+      color: #1a1408;
+      border-color: #f2c14e;
+      font-weight: 650;
+    }
+
+    button.secondary {
+      background: transparent;
+      color: #f4f7fb;
+      border-color: #6d7d90;
+      font-weight: 550;
+    }
+
+    button:disabled {
+      cursor: default;
+      opacity: 0.45;
+    }
+
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: 7rem 6rem 1fr;
+      gap: 6px 10px;
+      margin: 0;
+    }
+
+    .controls dt {
+      color: #f4f7fb;
+    }
+
+    .controls dd {
+      margin: 0;
+      color: #b7c3d2;
+    }
+
+    .controls .key {
+      color: #f2c14e;
+      font-variant-numeric: tabular-nums;
+    }
+
+    #briefing {
+      white-space: pre-line;
+      background: #161f2a;
+      border-radius: 8px;
+      padding: 12px 14px;
+      min-height: 4.5em;
+    }
+
+    .menu-card {
+      width: min(560px, calc(100% - 32px));
+      margin: 12vh auto;
+      background: #141c26;
+      border: 1px solid #2c3a4a;
+      border-radius: 12px;
+      padding: 22px 22px 18px;
+    }
+
+    .menu-card h2 {
+      margin: 0 0 8px;
+      font-size: 26px;
+    }
+
+    .summary {
+      color: #d5deea;
+      margin: 0 0 14px;
+    }
+
+    #report-body {
+      white-space: pre-line;
+      margin: 0 0 16px;
     }
   </style>
 </head>
 <body>
-  <canvas id="view"></canvas>
-  <canvas id="panel"></canvas>
-  <p id="status"></p>
+  <canvas id="view" hidden></canvas>
+  <canvas id="panel" hidden></canvas>
+  <p id="status" hidden></p>
+
+  <div id="home">
+    <div class="sheet">
+      <h1>FlightSim</h1>
+      <p class="lede">Pick a flight, then start. The airplane stays parked until you do.</p>
+
+      <fieldset>
+        <legend>Game mode</legend>
+        <label><input type="radio" name="mode" id="mode-free" value="free" checked> Free flight</label>
+        <label><input type="radio" name="mode" id="mode-cross" value="cross"> Cross country</label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Difficulty</legend>
+        <label><input type="radio" name="fidelity" id="fidelity-arcade" value="arcade"> Arcade</label>
+        <label><input type="radio" name="fidelity" id="fidelity-normal" value="normal" checked> Normal</label>
+        <label><input type="radio" name="fidelity" id="fidelity-realistic" value="realistic"> Realistic</label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Airplane</legend>
+        <select id="aircraft"></select>
+      </fieldset>
+
+      <fieldset>
+        <legend>World</legend>
+        <div class="row">
+          <select id="world"></select>
+          <button id="generate" type="button" class="secondary" disabled>Generate new world</button>
+        </div>
+        <p class="hint">Generated worlds stay disabled until the next phase. Recent seeds will appear in this list.</p>
+      </fieldset>
+
+      <fieldset id="free-options">
+        <legend>Free flight</legend>
+        <label>Airport <select id="airport"></select></label>
+        <div>
+          <label><input type="radio" name="spawn" id="spawn-runway" value="runway" checked> On the runway</label>
+          <label><input type="radio" name="spawn" id="spawn-airborne" value="airborne"> Airborne, trimmed</label>
+        </div>
+      </fieldset>
+
+      <fieldset id="cross-options" hidden>
+        <legend>Cross country</legend>
+        <label>Departure <select id="departure"></select></label>
+        <label>Destination <select id="destination"></select></label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Briefing</legend>
+        <div id="briefing"></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Controls</legend>
+        <dl class="controls" id="controls"></dl>
+      </fieldset>
+    </div>
+    <div class="start-bar">
+      <button id="start" type="button">Start</button>
+      <p class="hint" id="start-hint"></p>
+    </div>
+  </div>
+
+  <div id="pause" hidden>
+    <div class="menu-card">
+      <h2>Paused</h2>
+      <p class="summary" id="pause-summary"></p>
+      <div class="row">
+        <button id="resume" type="button">Resume</button>
+        <button id="restart" type="button" class="secondary">Restart</button>
+        <button id="home-from-pause" type="button" class="secondary">Homepage</button>
+      </div>
+      <fieldset>
+        <legend>Controls</legend>
+        <dl class="controls" id="pause-controls"></dl>
+      </fieldset>
+    </div>
+  </div>
+
+  <div id="report" hidden>
+    <div class="menu-card">
+      <h2 id="report-title">Flight over</h2>
+      <p id="report-body"></p>
+      <div class="row">
+        <button id="retry" type="button">Retry</button>
+        <button id="home-from-report" type="button" class="secondary">Homepage</button>
+      </div>
+    </div>
+  </div>
+
   <script type="module" src="src/main.js"></script>
 </body>
 </html>

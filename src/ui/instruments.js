@@ -33,7 +33,7 @@ export function slipOffset(beta, halfWidth) {
   return fraction * halfWidth;
 }
 
-export function panelReading(state, controls, forces, aircraft) {
+export function panelReading(state, controls, forces, aircraft, nav = null) {
   const vertical = -bodyToNed(state.attitude, state.velocity).z;
   let heading = headingOf(state.attitude) * 180 / Math.PI;
   heading = ((heading % 360) + 360) % 360;
@@ -59,6 +59,9 @@ export function panelReading(state, controls, forces, aircraft) {
     camera: controls.camera,
     aircraftName: aircraft.name,
     fidelity: forces.fidelity,
+    destination: nav?.destination ?? '',
+    bearingDeg: nav?.bearing ?? null,
+    distanceNm: nav?.distanceNm ?? null,
   };
 }
 
@@ -214,5 +217,10 @@ function drawFlags(ctx, x, y, w, h, reading) {
   ctx.fillStyle = reading.stalled ? '#ff3b30' : '#3a2424';
   ctx.fill();
   ctx.fillStyle = '#9aabc0';
+  if (reading.distanceNm != null) {
+    const bearing = String(Math.round(reading.bearingDeg)).padStart(3, '0');
+    ctx.fillText(`${bearing}°`, x + 8, y + h * 0.62);
+    ctx.fillText(`${reading.distanceNm.toFixed(1)} NM`, x + 8, y + h * 0.62 + 16);
+  }
   ctx.fillText(reading.camera === 'cockpit' ? 'COCKPIT' : 'CHASE', x + 8, y + h - 16);
 }

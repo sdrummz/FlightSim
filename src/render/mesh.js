@@ -117,6 +117,25 @@ export function buildRunway(runway, world, origin) {
   return { vertices: new Float32Array(verts), count: 6 };
 }
 
+export function buildRunways(world, origin) {
+  const chunks = [];
+  let length = 0;
+  for (const airport of world.airports ?? []) {
+    for (const runway of airport.runways) {
+      const built = buildRunway(runway, world, origin);
+      chunks.push(built.vertices);
+      length += built.vertices.length;
+    }
+  }
+  const vertices = new Float32Array(length);
+  let offset = 0;
+  for (const chunk of chunks) {
+    vertices.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return { vertices };
+}
+
 function addTriangle(verts, a, b, c, color) {
   const normal = faceNormal(a, b, c);
   pushVertex(verts, a, normal, color);

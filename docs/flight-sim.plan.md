@@ -1,6 +1,6 @@
 ---
 name: FlightSim
-overview: Browser flight simulator with a realistic 6-degree-of-freedom flight model, three fidelity modes, a homepage, and free-flight and cross-country modes. Phases 1 through 8 are delivered: the simulation clock, the WebGL2 view, a gravity-only rigid body, longitudinal flight with trim, six-degree flight with flaps, takeoff and landing on the runway, the visible airplane, flight from the keyboard and instrument panel, and three airplanes at three difficulties. Remaining phases build the homepage and game modes.
+overview: Browser flight simulator with a realistic 6-degree-of-freedom flight model, three fidelity modes, a homepage, and free-flight and cross-country modes. Phases 1 through 9 are delivered: the simulation clock, the WebGL2 view, a gravity-only rigid body, longitudinal flight with trim, six-degree flight with flaps, takeoff and landing on the runway, the visible airplane, flight from the keyboard and instrument panel, three airplanes at three difficulties, and the homepage with free flight and cross-country. Remaining phases build generated worlds, wind, and the gamepad.
 todos:
   - id: phase-1-repo
     content: Create the FlightSim project, local git history, and GitHub remote
@@ -40,7 +40,7 @@ todos:
     status: completed
   - id: phase-9-homepage
     content: Add the homepage, pause menu, free flight, and cross-country on the built-in world
-    status: pending
+    status: completed
   - id: phase-10-worlds
     content: Generate seeded worlds, keep recent seeds, and fly them from the homepage
     status: pending
@@ -56,7 +56,7 @@ This is the working plan for the browser flight simulator in `/Users/scott/Docum
 
 The game is cartoonish to look at and serious to fly. Graphics stay simple. The flight model is a genuine rigid-body airplane, and the challenge comes from handling, stall, landing, and airplane type. Difficulty is three ways of evaluating that same model: arcade, normal, and realistic.
 
-A later worker can start from this file alone. Phases 1 through 8 are done. The next implementation phase is Phase 9.
+A later worker can start from this file alone. Phases 1 through 9 are done. The next implementation phase is Phase 10.
 
 ## What Phase 1 delivered
 
@@ -171,6 +171,17 @@ Phase 8 adds the complex single and the light jet, and turns arcade and realisti
 - Arcade clamps the stall instead of breaking, adds pitch damping, pulls sideslip toward zero, turns adverse yaw and ground effect off, softens the gear, and loses less thrust with altitude. Normal is unchanged. Realistic uses the same stall with a firmer nose-down break, adds prop torque, P-factor, slipstream, and gyroscopics on the piston airplanes, lags jet thrust, integrates with Heun, crashes on overspeed and over-G, and treats a descent steeper than about 800 ft/min as a crash. The trainer still ignores G.
 - `airborneTrimmed` spawns through the trim solver and sets the jet's spool to that thrust, so an airborne jet does not start at idle thrust. The runway start still begins unspooled.
 - The page has no homepage yet. Keys 1, 2, and 3 select the trainer, complex single, and jet. Keys 8, 9, and 0 select arcade, normal, and realistic. Each selection restarts the runway flight, because difficulty does not change in the air. The status line shows the airplane and the mode. The three meshes are different: cream and blue with a prop, white and green with a prop, and a longer gray jet with an orange tail and no prop.
+
+## What Phase 9 delivered
+
+Phase 9 opens on a homepage and keeps the WebGL view hidden until Start. S still pulls the nose up and W still pushes it down.
+
+- The homepage asks for mode, difficulty, airplane, and world. Free flight then asks for an airport and either **On the runway** or **Airborne, trimmed**. Cross country asks for a departure and a destination, and Start stays disabled until those airports differ. Generate new world is on the page and disabled. The built-in world is the only world that can be selected.
+- The built-in world now has North Field, about 8 nm north of Harbor Field, so a cross-country has two airports. The high field and the short runway are still later work. Every runway is drawn, and a landing report uses the runway under the airplane.
+- `src/game/session.js` owns the choices, the spawn, the calm wind reading, the fuel policy, and the state machine: home, flying, paused, report. P opens the pause menu. Resume continues, and a paused frame still throws its time away. Restart and R return to the same spawn. Homepage discards the flight and keeps the selections. Retry on the report starts that same flight again.
+- Cross-country shows bearing and distance on the panel and the status line. The approach gate is inside 5 nm of the destination, below 450 m above the field, at least 8 m up, and within 30° of the runway heading. Climbing back above that altitude resets the gate. The first main-gear contact after the gate fills the landing report. A landing away from that gate does not end the trip. Free flight has no score and no win: a landing there leaves you in the flight.
+- Arcade turns the report into a 0–100 score with wide bands. Normal shows pass or fail. Realistic also fails a runway excursion or a stall on short final. A crash card shows the reason from the simulation.
+- Realistic cross-country burns fuel. The capacity is 12% of the airplane's mass, the reserve is 20% of that, and the briefing checks the trip against a 90 minute cruise endurance. Arcade and normal leave the weight alone. The wind line says calm. The wind does not push the airplane yet.
 
 ## Decisions
 
@@ -613,12 +624,12 @@ Exit: the same takeoff is obviously different in the three airplanes. Arcade is 
 
 ### Phase 9 — Homepage, pause menu, both game modes
 
-- Build the homepage and the pause menu described above, wired to the built-in world.
-- Generate can be visible and disabled until Phase 10, with its place in the layout already reserved.
+Completed. The homepage, pause menu, free flight, and cross-country on the built-in world are in place. Both modes start only from the homepage.
+
+- Homepage and pause menu, wired to the built-in world. Generate is visible and disabled.
 - Session object owns spawn, wind, fuel policy, and the state machine.
 - Free flight: runway start and airborne start, reset, change airplane.
-- Cross-country: pick two airports, briefing, bearing and distance, approach gate, landing report, go-around, return through the report card.
-- Both modes start only from the homepage.
+- Cross-country: two airports, briefing, bearing and distance, approach gate, landing report, go-around, and the report card.
 
 Exit: a flight cannot begin with a missing choice or with the same airport twice. P opens the pause menu, Resume continues without a time jump, and Homepage returns with the selections kept. Retry on the report starts the same flight. A short cross-country can be completed, and the landing report matches the telemetry. Crashing shows the reason. Changing difficulty on the homepage does not leak state from the previous flight. Free flight has no win state and can be reset cleanly.
 
