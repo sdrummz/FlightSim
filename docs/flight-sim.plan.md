@@ -1,6 +1,6 @@
 ---
 name: FlightSim
-overview: Browser flight simulator with a realistic 6-degree-of-freedom flight model, three fidelity modes, a homepage, and free-flight and cross-country modes. Phases 1 through 5 are delivered: the simulation clock, the WebGL2 view, a gravity-only rigid body, longitudinal flight with trim, six-degree flight with flaps, and takeoff and landing on the runway. Remaining phases build the visible world, controls, airplanes, and game modes.
+overview: Browser flight simulator with a realistic 6-degree-of-freedom flight model, three fidelity modes, a homepage, and free-flight and cross-country modes. Phases 1 through 6 are delivered: the simulation clock, the WebGL2 view, a gravity-only rigid body, longitudinal flight with trim, six-degree flight with flaps, takeoff and landing on the runway, and the visible airplane. Remaining phases build controls, airplanes, and game modes.
 todos:
   - id: phase-1-repo
     content: Create the FlightSim project, local git history, and GitHub remote
@@ -31,7 +31,7 @@ todos:
     status: completed
   - id: phase-6-see
     content: Draw sky, terrain, runway, trainer mesh, and a chase camera
-    status: pending
+    status: completed
   - id: phase-7-controls
     content: Implement the keyboard, thrust detents, flaps, gear, trim, cameras, and instruments
     status: pending
@@ -56,7 +56,7 @@ This is the working plan for the browser flight simulator in `/Users/scott/Docum
 
 The game is cartoonish to look at and serious to fly. Graphics stay simple. The flight model is a genuine rigid-body airplane, and the challenge comes from handling, stall, landing, and airplane type. Difficulty is three ways of evaluating that same model: arcade, normal, and realistic.
 
-A later worker can start from this file alone. Phases 1 through 5 are done. The next implementation phase is Phase 6.
+A later worker can start from this file alone. Phases 1 through 6 are done. The next implementation phase is Phase 7.
 
 ## What Phase 1 delivered
 
@@ -137,6 +137,19 @@ Phase 5 adds the ground. The trainer can sit on the runway, take off, and land, 
 - `src/main.js`: the trainer starts parked on the runway. The overlay shows gear normal force, compression, weight on wheels, and the landing report. Debug key B toggles the brakes, and T selects full thrust.
 - `test/ground.test.js`: parked normal force matches weight, idle with brakes released stays on the terrain, the takeoff ground roll is in the trainer neighborhood, a stabilized approach fills the landing report, a 2000 ft/min arrival crashes, and ground effect is checked near the ground and above one wingspan.
 - The measured takeoff ground roll is about 255 m.
+
+## What Phase 6 delivered
+
+Phase 6 draws the airplane and the airport. The Phase 5 flight can be flown visually.
+
+- `src/render/scene.js`: sky gradient from view direction and altitude, terrain, runway, blob shadow, and the trainer. Fog is applied in the fragment shader. Lighting is one directional sun plus a hemisphere of ambient light.
+- `src/render/mesh.js`: terrain mesh from the height function, colored by height and slope. The runway quad follows the runway heading, and the centerline is drawn in the shader. The trainer is built from boxes, wing panels, and a prop disc.
+- `src/render/camera.js`: chase camera damped behind the velocity vector, looking slightly ahead of the nose. Camera up follows the aircraft, so the horizon banks with the airplane.
+- `src/render/origin.js`: positions are uploaded relative to a double-precision origin. The origin recenters when the aircraft is more than 1500 m away. Render space is east, up, and south.
+- Terrain is a grid around the aircraft, rebuilt when the aircraft moves about 280 m or when the origin recenters.
+- `src/main.js`: the page draws the scene and keeps the flight overlay.
+- `test/render.test.js`: origin rebasing keeps relative spacing, runway heading 0 runs north and heading 90 runs east, the chase camera sits behind the velocity and looks ahead of the nose, a banked airplane tilts the camera, and terrain samples match the height function.
+- The cockpit camera waits for Phase 7. Water is not a separate mesh.
 
 ## Decisions
 
@@ -543,6 +556,8 @@ Completed. Terrain, gear, brakes, steering, weight on wheels, and the landing re
 Exit: parked on the runway, the airplane settles and stays put, and total normal force matches weight. Full power, brakes released, rotation, liftoff, and the ground roll is in the right neighborhood for the trainer. A stabilized approach can be flown from the numbers alone, and the landing report fills in. A deliberate 2,000 ft/min arrival is a crash. Releasing brakes with idle power does not roll the airplane through the terrain.
 
 ### Phase 6 — See the airplane
+
+Completed. The sky, terrain, runway, trainer mesh, chase camera, and render origin are in place. The airplane can be flown visually.
 
 - Shader for a sky gradient from view direction and altitude.
 - Terrain mesh from the height function, colored by height and slope. Fog in the fragment shader.
