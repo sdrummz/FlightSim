@@ -65,7 +65,9 @@ export function boundsKey(world, bounds) {
 }
 
 // Low ground stays green, high ground goes tan, so a mesa reads against the coast.
+// Open water is its own blue, below the land ramp.
 export function reliefColor(height, low, high) {
+  if (height < 1.5) return [38, 112, 158];
   const span = Math.max(1, high - low);
   const t = Math.max(0, Math.min(1, (height - low) / span));
   const r = 0.22 + 0.46 * t;

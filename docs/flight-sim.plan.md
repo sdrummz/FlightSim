@@ -200,8 +200,8 @@ Judgment calls, so the next phase does not undo them:
 - Every generated runway is 30 m wide, matching the built-in runways, so the centerline shader can keep one half-width.
 - Placement tries rejection sampling first. If a seed cannot place four points, it falls back to a jittered diamond and then a fixed diamond that still meets the separation rules, so generation does not fail.
 - Heading spread is measured on runway orientation modulo 180, so opposite ends of the same alignment count as the same direction.
-- The high airport is a flat pad blended in over about 2.2 km. The hills stay small, so the high field reads as a mesa rather than a mountain range.
-- The far plane stays 18 km. A destination 15 to 80 nm away is not drawn until the camera is within that distance. Bearing and distance still show, and the fog would hide it at that range anyway.
+- The high airport is a flat pad blended in over about 2.2 km, so the runway stays level. The ground between fields is no longer only the small Phase 10 hills: see the view follow-on.
+- The far plane is 22 km, with a coarse mesh out to 14 km, so the built-in fields and the mountains between them can be seen. A generated destination 15 to 80 nm away is still not drawn until the camera is within that distance.
 - Wind is still calm and does not push the airplane.
 
 ## What Phase 11 delivered
@@ -567,7 +567,7 @@ Fuel mass is part of the weight. Center of gravity stays fixed in v1. Arcade and
 
 ## What the player sees
 
-The world can look like a cartoon and still read as an airplane: flat-shaded colors, a gradient sky shader, fog with distance, a blob shadow, runway paint in the shader, and an airplane built from a few tapered boxes and wing panels. A spinning prop disc is enough. No texture files are required for v1. Lighting is one directional sun plus a hemisphere of ambient light.
+The world can look like a cartoon and still read as a place to fly. Flat-shaded colors, a sky with a sun and a few clouds, fog with distance, a blob shadow, and runway paint in the shader. Between the airports the ground rises into hills and snowy mountains, trees stand off the pavement, and some of the coast is open water. Each airplane is still a handful of boxes: a canopy, colored wing tips, and a spinning prop disc on the pistons. No texture files. Lighting is one directional sun plus a hemisphere of ambient light.
 
 Cameras: spring-damped chase, and cockpit at the pilot eye position, with nose geometry hidden or clipped. C cycles those two. A fixed tower view is not on this key.
 
@@ -719,6 +719,14 @@ Played, once Phase 7 exists, and again after each airplane:
 - A runway start at thrust 0, flaps selected by hand, a box pattern, and a landing on the panel
 
 When a handling change is only visible in a graph and a pilot cannot feel it, leave it out.
+
+## Follow-on: the view
+
+Flying between the fields shows hills, one snowy mountain northeast of Harbor Field, trees on the gentle ground, and open water west of the airports. The runways stay on their flat pads. A coarse mesh reaches 14 km and the far plane is 22 km, so that ground stays in view. The sky is a gradient with a sun and a few clouds. The near mesh is finer, and the coarse one is depth-offset under it so the two do not flicker where they overlap. Trees are rebuilt with the terrain. They stay off the pavement and out of the water, and they can stand on the flat grass around a runway.
+
+Each airplane keeps the box construction. A canopy, wing-tip color, and a fuselage stripe make the three types easier to tell apart. The pistons still use a spinning disc. No texture files and no new packages: it is still vanilla WebGL2.
+
+Seeded worlds keep the same four random hill terms, so airport placement does not move. A broad swell and a basin reuse the first term's phase, which gives those worlds larger relief and some water without a new random draw.
 
 ## Follow-on: map
 

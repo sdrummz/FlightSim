@@ -1,7 +1,7 @@
 import { lookAt, multiply, perspective } from '../math/mat4.js';
 import { altitudeOf } from '../sim/frames.js';
 import { cockpitTarget, createChase, updateChase } from './camera.js';
-import { buildAircraft, buildRunways, buildShadow, buildTerrain, VERTEX_STRIDE } from './mesh.js';
+import { buildAircraft, buildRunways, buildShadow, buildTerrain, buildTrees, VERTEX_STRIDE } from './mesh.js';
 import { createOrigin, nedDirectionToRender, nedToRender, rebaseOrigin } from './origin.js';
 
 const SKY_VERT = `#version 300 es
@@ -22,14 +22,29 @@ uniform float uAspect;
 uniform float uTan;
 uniform float uAltitude;
 out vec4 fragColor;
+float puff(vec2 p, vec2 c, float r) {
+  return smoothstep(r, r * 0.42, length(p - c));
+}
 void main() {
   vec3 dir = normalize(uForward + uRight * vNdc.x * uAspect * uTan + uUp * vNdc.y * uTan);
-  float h = clamp(dir.y * 0.5 + 0.5, 0.0, 1.0);
-  vec3 horizon = vec3(0.72, 0.82, 0.90);
-  vec3 zenith = vec3(0.22, 0.46, 0.78);
-  vec3 color = mix(horizon, zenith, pow(h, 0.65));
-  color = mix(color, vec3(0.12, 0.24, 0.48), clamp(uAltitude / 12000.0, 0.0, 1.0) * 0.4);
-  if (dir.y < 0.0) color = mix(horizon, vec3(0.42, 0.50, 0.46), clamp(-dir.y * 1.4, 0.0, 1.0));
+  vec3 horizon = vec3(0.78, 0.84, 0.90);
+  vec3 zenith = vec3(0.15, 0.36, 0.78);
+  vec3 color = mix(horizon, zenith, pow(clamp(dir.y, 0.0, 1.0), 0.55));
+  color = mix(color, vec3(0.08, 0.20, 0.48), clamp(uAltitude / 9000.0, 0.0, 1.0) * 0.5);
+  vec3 sunDir = normalize(vec3(0.35, 0.82, 0.28));
+  float facing = max(dot(dir, sunDir), 0.0);
+  color += vec3(1.0, 0.95, 0.75) * pow(facing, 220.0);
+  color += vec3(1.0, 0.78, 0.42) * pow(facing, 6.0) * 0.28;
+  if (dir.y > 0.02) {
+    vec2 p = dir.xz / (dir.y + 0.22);
+    float clouds = puff(p, vec2(1.7, 0.35), 0.9);
+    clouds += puff(p, vec2(-1.2, 1.15), 1.1);
+    clouds += puff(p, vec2(0.15, -1.45), 0.75);
+    clouds += puff(p, vec2(2.6, -0.55), 0.62);
+    clouds *= smoothstep(0.02, 0.18, dir.y);
+    color = mix(color, vec3(0.97, 0.98, 0.99), clamp(clouds, 0.0, 0.82));
+  }
+  if (dir.y < 0.0) color = mix(horizon, vec3(0.34, 0.44, 0.40), clamp(-dir.y * 1.5, 0.0, 1.0));
   fragColor = vec4(color, 1.0);
 }`;
 
@@ -159,6 +174,8 @@ export function createScene(gl, worldSource) {
 
   const empty = upload(gl, new Float32Array(VERTEX_STRIDE));
   const terrainMesh = upload(gl, new Float32Array(VERTEX_STRIDE), new Uint32Array([0, 0, 0]));
+  const farMesh = upload(gl, new Float32Array(VERTEX_STRIDE), new Uint32Array([0, 0, 0]));
+  const treeMesh = upload(gl, new Float32Array(VERTEX_STRIDE));
   const runwayMesh = upload(gl, new Float32Array(VERTEX_STRIDE));
   const aircraftMesh = upload(gl, new Float32Array(VERTEX_STRIDE));
   const shadowMesh = upload(gl, new Float32Array(VERTEX_STRIDE));
@@ -201,8 +218,12 @@ export function createScene(gl, worldSource) {
       || terrainInfo.origin.y !== origin.y
       || terrainInfo.origin.z !== origin.z;
     if (moved) {
-      terrainInfo = buildTerrain(world, state.position, origin);
+      terrainInfo = buildTerrain(world, state.position, origin, 2200, 40);
       refresh(gl, terrainMesh, terrainInfo.vertices, terrainInfo.indices);
+      const far = buildTerrain(world, state.position, origin, 14000, 200);
+      refresh(gl, farMesh, far.vertices, far.indices);
+      const trees = buildTrees(world, state.position, origin);
+      refresh(gl, treeMesh, trees.vertices);
       const runwayBuilt = buildRunways(world, origin);
       refresh(gl, runwayMesh, runwayBuilt.vertices);
     }
@@ -220,7 +241,7 @@ export function createScene(gl, worldSource) {
     const aspect = gl.drawingBufferWidth / Math.max(1, gl.drawingBufferHeight);
     const fov = view === 'cockpit' ? 75 * Math.PI / 180 : 60 * Math.PI / 180;
     const near = view === 'cockpit' ? 0.12 : 0.4;
-    const projection = perspective(fov, aspect, near, 18000);
+    const projection = perspective(fov, aspect, near, 22000);
     const viewProj = multiply(projection, viewMatrix);
 
     const forward = {
@@ -267,12 +288,17 @@ export function createScene(gl, worldSource) {
     gl.uniformMatrix4fv(gl.getUniformLocation(scene, 'uViewProj'), false, viewProj);
     gl.uniform3f(gl.getUniformLocation(scene, 'uSun'), 0.35, 0.82, 0.28);
     gl.uniform3f(gl.getUniformLocation(scene, 'uEye'), eye.x, eye.y, eye.z);
-    gl.uniform3f(gl.getUniformLocation(scene, 'uFog'), 0.72, 0.82, 0.90);
-    gl.uniform1f(gl.getUniformLocation(scene, 'uFogDensity'), 0.00018);
+    gl.uniform3f(gl.getUniformLocation(scene, 'uFog'), 0.74, 0.82, 0.90);
+    gl.uniform1f(gl.getUniformLocation(scene, 'uFogDensity'), 0.000065);
     gl.uniform1f(gl.getUniformLocation(scene, 'uHalfWidth'), runwayWidth / 2);
 
+    gl.enable(gl.POLYGON_OFFSET_FILL);
+    gl.polygonOffset(1.0, 1.0);
+    drawMesh(farMesh, 0);
+    gl.disable(gl.POLYGON_OFFSET_FILL);
     drawMesh(terrainMesh, 0);
     drawMesh(runwayMesh, 1);
+    drawMesh(treeMesh, 0);
     drawMesh(shadowMesh, 0);
     drawMesh(aircraftMesh, 0);
     gl.bindVertexArray(null);

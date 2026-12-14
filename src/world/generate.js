@@ -81,9 +81,9 @@ function hillTerms(rng) {
   const terms = [];
   for (let i = 0; i < 4; i += 1) {
     terms.push({
-      amp: 6 + rng() * 28,
-      freqX: 280 + rng() * 900,
-      freqY: 280 + rng() * 900,
+      amp: 24 + rng() * 110,
+      freqX: 900 + rng() * 2200,
+      freqY: 900 + rng() * 2200,
       phase: rng() * Math.PI * 2,
     });
   }
@@ -95,6 +95,12 @@ function hillHeight(terms, x, y) {
   for (const term of terms) {
     height += term.amp * Math.sin(x / term.freqX + term.phase) * Math.cos(y / term.freqY);
   }
+  // The swell and the basin reuse the first term's phase, so they do not
+  // draw another random number and the airports stay where the seed put them.
+  const phase = terms[0] ? terms[0].phase : 0;
+  height += 220 * Math.sin(x / 5200 + phase) * Math.cos(y / 6100);
+  const basin = Math.max(0, Math.sin(x / 9800 + phase) * Math.cos(y / 7400));
+  height -= 90 * basin;
   return height;
 }
 
