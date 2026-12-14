@@ -1,4 +1,4 @@
-import { harbor, north } from './airports.js';
+import { east, harbor, mesa, north } from './airports.js';
 
 // Terrain height is a pure function of north and east, in meters.
 // A few summed hills are blended flat inside the airport pad so the runway is level.
@@ -28,12 +28,12 @@ export function stampPads(base, x, y, airports) {
   return height;
 }
 
-export function terrainHeight(x, y, airports = [harbor, north]) {
+export function terrainHeight(x, y, airports = [harbor, north, east, mesa]) {
   return stampPads(harbor.elevation + hills(x, y), x, y, airports);
 }
 
 export function createBuiltInWorld() {
-  const airports = [harbor, north];
+  const airports = [harbor, north, east, mesa];
   return {
     id: 'built-in',
     name: 'Built-in world',
