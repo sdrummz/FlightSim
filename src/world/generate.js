@@ -5,7 +5,12 @@ import { stampPads } from './terrain.js';
 
 const NM = 1852;
 const FT = 0.3048;
-const REGION_NM = 100;
+const REGION_NM = 90;
+
+// The light jet cruises near 340 knots. Ten minutes of that is about 57 nm.
+// Legs stay at or under 55 nm, so the farthest field is still inside that flight.
+export const MIN_LEG_NM = 15;
+export const MAX_LEG_NM = 55;
 
 export const LONG_RUNWAY_M = 5000 * FT;
 export const SHORT_RUNWAY_M = 3000 * FT;
@@ -81,27 +86,88 @@ function hillTerms(rng) {
   const terms = [];
   for (let i = 0; i < 4; i += 1) {
     terms.push({
-      amp: 24 + rng() * 110,
-      freqX: 900 + rng() * 2200,
-      freqY: 900 + rng() * 2200,
+      amp: 18 + rng() * 42,
+      freqX: 8000 + rng() * 14000,
+      freqY: 8000 + rng() * 14000,
       phase: rng() * Math.PI * 2,
     });
   }
   return terms;
 }
 
-function hillHeight(terms, x, y) {
+function centroid(points) {
+  let x = 0;
+  let y = 0;
+  for (const point of points) {
+    x += point.x;
+    y += point.y;
+  }
+  return { x: x / points.length, y: y / points.length };
+}
+
+// One coastline, past the outermost field, so the map shows a shore
+// instead of a tiled sea.
+function placeShore(rng, points) {
+  const center = centroid(points);
+  const angle = rng() * Math.PI * 2;
+  const nx = Math.cos(angle);
+  const ny = Math.sin(angle);
+  let reach = 0;
+  for (const point of points) {
+    const along = (point.x - center.x) * nx + (point.y - center.y) * ny;
+    if (along > reach) reach = along;
+  }
+  return {
+    cx: center.x,
+    cy: center.y,
+    nx,
+    ny,
+    distance: reach + 4500,
+  };
+}
+
+function placePeak(rng, shore, points) {
+  const amp = 300 + rng() * 120;
+  const radius = 4000 + rng() * 2000;
+  let best = null;
+  let bestClear = -1;
+  for (let i = 0; i < 8; i += 1) {
+    for (let j = -2; j <= 2; j += 1) {
+      const along = -2500 - i * 4000;
+      const coast = j * 4500;
+      const candidate = {
+        x: shore.cx + shore.nx * along - shore.ny * coast,
+        y: shore.cy + shore.ny * along + shore.nx * coast,
+      };
+      let clear = Infinity;
+      for (const point of points) {
+        clear = Math.min(clear, Math.hypot(point.x - candidate.x, point.y - candidate.y));
+      }
+      if (clear > bestClear) {
+        best = candidate;
+        bestClear = clear;
+      }
+    }
+  }
+  return { x: best.x, y: best.y, amp, radius };
+}
+
+function hillHeight(terrain, x, y) {
   let height = 0;
-  for (const term of terms) {
+  for (const term of terrain.hills) {
     height += term.amp * Math.sin(x / term.freqX + term.phase) * Math.cos(y / term.freqY);
   }
-  // The swell and the basin reuse the first term's phase, so they do not
-  // draw another random number and the airports stay where the seed put them.
-  const phase = terms[0] ? terms[0].phase : 0;
-  height += 220 * Math.sin(x / 5200 + phase) * Math.cos(y / 6100);
-  const basin = Math.max(0, Math.sin(x / 9800 + phase) * Math.cos(y / 7400));
-  height -= 90 * basin;
-  return height;
+  height = Math.max(-24, Math.min(70, height));
+  const peak = terrain.peak;
+  const dx = (x - peak.x) / peak.radius;
+  const dy = (y - peak.y) / peak.radius;
+  height += peak.amp * Math.exp(-(dx * dx + dy * dy));
+  const dry = Math.max(6, height);
+  const shore = terrain.shore;
+  const along = (x - shore.cx) * shore.nx + (y - shore.cy) * shore.ny;
+  const past = along - shore.distance;
+  if (past <= 0) return dry;
+  return dry - Math.min(90, (past / 2500) * 90);
 }
 
 function runwayNumber(heading) {
@@ -147,13 +213,13 @@ function insideRegion(point) {
 function separated(placed, candidate) {
   return placed.every((point) => {
     const distance = Math.hypot(point.x - candidate.x, point.y - candidate.y) / NM;
-    return distance >= 15 && distance <= 80;
+    return distance >= MIN_LEG_NM && distance <= MAX_LEG_NM;
   });
 }
 
 function layoutOk(points) {
   return points.length === 4 && points.every(insideRegion) && pairDistancesNm(points).every((distance) => (
-    distance >= 15 && distance <= 80
+    distance >= MIN_LEG_NM && distance <= MAX_LEG_NM
   ));
 }
 
@@ -163,11 +229,11 @@ function rejectPoint(rng, placed) {
     let x;
     let y;
     if (placed.length === 0) {
-      x = (rng() - 0.5) * 40 * NM;
-      y = (rng() - 0.5) * 40 * NM;
+      x = (rng() - 0.5) * 24 * NM;
+      y = (rng() - 0.5) * 24 * NM;
     } else {
       const anchor = placed[Math.floor(rng() * placed.length)];
-      const distance = (20 + rng() * 45) * NM;
+      const distance = (16 + rng() * 28) * NM;
       const angle = rng() * Math.PI * 2;
       x = anchor.x + Math.cos(angle) * distance;
       y = anchor.y + Math.sin(angle) * distance;
@@ -179,9 +245,9 @@ function rejectPoint(rng, placed) {
 }
 
 function diamond(rng, jitter) {
-  const radius = (24 + rng() * 12) * NM;
-  const cx = (rng() - 0.5) * 24 * NM;
-  const cy = (rng() - 0.5) * 24 * NM;
+  const radius = (jitter ? 17 + rng() * 5 : 20 + rng() * 4) * NM;
+  const cx = (rng() - 0.5) * 16 * NM;
+  const cy = (rng() - 0.5) * 16 * NM;
   const rot = rng() * Math.PI * 2;
   const points = [];
   for (let i = 0; i < 4; i += 1) {
@@ -293,9 +359,11 @@ function makeAirport(rng, role, position, usedIds) {
 export function generateWorld(seed) {
   const text = String(seed);
   const rng = mulberry32(hashSeed(text));
-  const terrain = { base: 0, hills: hillTerms(rng) };
+  const hills = hillTerms(rng);
   const assigned = roles(rng);
   const points = placeAirports(rng);
+  const shore = placeShore(rng, points);
+  const terrain = { base: 0, hills, shore, peak: placePeak(rng, shore, points) };
   const usedIds = new Set();
   const airports = assigned.map((role, index) => makeAirport(rng, role, points[index], usedIds));
   const name = `${word(rng, 2)} ${word(rng, 2)}`;
@@ -307,7 +375,7 @@ export function generateWorld(seed) {
     wind: { x: 0, y: 0, z: 0 },
     terrain,
     height(x, y) {
-      return stampPads(terrain.base + hillHeight(terrain.hills, x, y), x, y, airports);
+      return stampPads(terrain.base + hillHeight(terrain, x, y), x, y, airports);
     },
   };
 }
@@ -322,7 +390,9 @@ export function worldReport(world) {
     short: Math.min(...lengths) <= SHORT_RUNWAY_M,
     elevation: Math.max(...elevations) - Math.min(...elevations) >= ELEVATION_SPLIT_M - 1e-6,
     headings: headingSpread(headings) > 20,
-    separation: distances.every((distance) => distance >= 15 - 1e-6 && distance <= 80 + 1e-6),
+    separation: distances.every((distance) => (
+      distance >= MIN_LEG_NM - 1e-6 && distance <= MAX_LEG_NM + 1e-6
+    )),
     inside: world.airports.every((airport) => (
       Math.abs(airport.position.x) <= REGION_NM * NM + 1
       && Math.abs(airport.position.y) <= REGION_NM * NM + 1
