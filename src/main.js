@@ -67,8 +67,8 @@ function applyDebug(dt) {
     flight = spawn();
     return;
   }
-  if (keys.has('KeyW')) flight.elevator = clamp(flight.elevator + 0.8 * dt, -1, 1);
-  if (keys.has('KeyS')) flight.elevator = clamp(flight.elevator - 0.8 * dt, -1, 1);
+  if (keys.has('KeyS')) flight.elevator = clamp(flight.elevator + 0.8 * dt, -1, 1);
+  if (keys.has('KeyW')) flight.elevator = clamp(flight.elevator - 0.8 * dt, -1, 1);
   if (!keys.has('KeyW') && !keys.has('KeyS')) {
     flight.elevator = spring(flight.elevator, 0, dt, 1.2);
   }
@@ -145,7 +145,7 @@ function showNumbers(steps) {
     `liftoff ${state.liftoff ? 'yes' : 'no'}`,
     `crash ${state.crashed ? state.crashReason : 'none'}`,
     ...reportLines(state.landingReport),
-    'debug  W/S elevator   A/D roll   Q/E rudder   F flaps   B brakes   Up/Down thrust   I idle   T full thrust   R reset',
+    'debug  S pull up   W push down   A/D roll   Q/E rudder   F flaps   B brakes   Up/Down thrust   I idle   T full thrust   R reset',
   ].join('\n');
   status.textContent = `sim steps ${steps}`;
 }

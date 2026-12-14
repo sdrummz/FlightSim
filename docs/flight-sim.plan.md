@@ -147,7 +147,7 @@ Phase 6 draws the airplane and the airport. The Phase 5 flight can be flown visu
 - `src/render/camera.js`: chase camera damped behind the velocity vector, looking slightly ahead of the nose. Camera up follows the aircraft, so the horizon banks with the airplane.
 - `src/render/origin.js`: positions are uploaded relative to a double-precision origin. The origin recenters when the aircraft is more than 1500 m away. Render space is east, up, and south.
 - Terrain is a grid around the aircraft, rebuilt when the aircraft moves about 280 m or when the origin recenters.
-- `src/main.js`: the page draws the scene and keeps the flight overlay.
+- `src/main.js`: the page draws the scene and keeps the flight overlay. S pulls the nose up and W pushes it down, like a stick. Positive elevator is still stick back.
 - `test/render.test.js`: origin rebasing keeps relative spacing, runway heading 0 runs north and heading 90 runs east, the chase camera sits behind the velocity and looks ahead of the nose, a banked airplane tilts the camera, and terrain samples match the height function.
 - The cockpit camera waits for Phase 7. Water is not a separate mesh.
 
@@ -283,7 +283,7 @@ p̂ = p·b / (2V),   q̂ = q·c̄ / (2V),   r̂ = r·b / (2V)
 
 `S`, `b`, and `c̄` are wing area, span, and mean chord. Moments are `q̄ S b Cl`, `q̄ S c̄ Cm`, and `q̄ S b Cn`.
 
-**Control signs, stored as pilot intent.** Positive pitch command is stick back, or W, and must pitch the nose up. Positive roll command is stick right, or D, and must roll right. Positive rudder, or E, must yaw the nose right. Textbook surface-deflection signs stay out of the data files. A one-second control pulse test checks each axis.
+**Control signs, stored as pilot intent.** Positive pitch command is stick back, or S, and must pitch the nose up. W pushes the stick forward and pitches the nose down. Positive roll command is stick right, or D, and must roll right. Positive rudder, or E, must yaw the nose right. Textbook surface-deflection signs stay out of the data files. A one-second control pulse test checks each axis.
 
 **Stall.** `CL` is linear up to `α_stall`, then falls off over about 8° while `CD` rises sharply. Pitching moment stays nose-down after the break so the trainer recovers if the pilot unloads and reduces angle of attack. Arcade mode replaces the break with a smooth clamp and extra pitch damping.
 
@@ -415,8 +415,8 @@ Roll is A and D. F stays on flaps, because that key cycles clean, takeoff, and l
 |---|---|---|
 | Roll left | A | Holds toward full left roll, springs back to center on release |
 | Roll right | D | Holds toward full right roll, springs back on release |
-| Pitch up | W | Nose up, springs back on release |
-| Pitch down | S | Nose down, springs back on release |
+| Pitch up | S | Pull the stick back. Nose up, springs back on release |
+| Pitch down | W | Push the stick forward. Nose down, springs back on release |
 | Rudder left | Q | Springs back on release |
 | Rudder right | E | Springs back on release |
 | Flaps | F | Clean, then takeoff, then landing, then clean again |
