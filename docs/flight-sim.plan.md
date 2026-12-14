@@ -1,6 +1,6 @@
 ---
 name: FlightSim
-overview: Browser flight simulator with a realistic 6-degree-of-freedom flight model, three fidelity modes, a homepage, and free-flight and cross-country modes. Phases 1 and 2 are delivered: the simulation clock, the WebGL2 view, and a gravity-only rigid body. Remaining phases build aerodynamic flight, the visible world, controls, airplanes, and game modes.
+overview: Browser flight simulator with a realistic 6-degree-of-freedom flight model, three fidelity modes, a homepage, and free-flight and cross-country modes. Phases 1 through 3 are delivered: the simulation clock, the WebGL2 view, a gravity-only rigid body, and longitudinal flight with trim. Remaining phases build lateral flight, the visible world, controls, airplanes, and game modes.
 todos:
   - id: phase-1-repo
     content: Create the FlightSim project, local git history, and GitHub remote
@@ -22,7 +22,7 @@ todos:
     status: completed
   - id: phase-3-longitudinal
     content: Add atmosphere, lift, drag, pitching moment, piston thrust, and the trim solver
-    status: pending
+    status: completed
   - id: phase-4-sixdof
     content: Add lateral coefficients, aileron, rudder, and the three flap settings
     status: pending
@@ -56,7 +56,7 @@ This is the working plan for the browser flight simulator in `/Users/scott/Docum
 
 The game is cartoonish to look at and serious to fly. Graphics stay simple. The flight model is a genuine rigid-body airplane, and the challenge comes from handling, stall, landing, and airplane type. Difficulty is three ways of evaluating that same model: arcade, normal, and realistic.
 
-A later worker can start from this file alone. Phases 1 and 2 are done. The next implementation phase is Phase 3.
+A later worker can start from this file alone. Phases 1 through 3 are done. The next implementation phase is Phase 4.
 
 ## What Phase 1 delivered
 
@@ -77,7 +77,7 @@ Delivered on `main`:
 - Seven tests passed when this slice was checked. The page was opened at `http://127.0.0.1:8080` and the step counter advanced.
 - `README.md` describes how to run the tests and the server.
 
-Not delivered yet: atmosphere, aerodynamics, terrain, instruments, the homepage, and controls.
+Not delivered yet: lateral aerodynamics, terrain, instruments, the homepage, and controls.
 
 ## What Phase 2 delivered
 
@@ -91,6 +91,23 @@ Phase 2 is a brick that falls. Gravity is the only force. There is no aerodynami
 - `test/fall.test.js`: frame round trip, free fall from rest for 2 seconds within a fraction of a percent of `½ g t²`, a pitched brick that keeps its attitude, a pitched brick with pitch rate that matches the same attitude integration, identity attitude with positive pitch rate raising the nose to 10°, positive yaw increasing heading from north toward east, and a unit quaternion norm.
 - Inertia is the diagonal body tensor. A pure pitch or yaw rate stays constant, which is the case the quaternion check holds.
 - The position step rotates the new body velocity by the attitude after that step's quaternion update.
+
+## What Phase 3 delivered
+
+Phase 3 is longitudinal flight and trim for the trainer. Roll and yaw moments stay zero.
+
+- `src/sim/atmosphere.js`: International Standard Atmosphere. Sea-level density is 1.225 kg/m³. The density ratio at 5,000 ft is about 0.86. Geometric altitude is used as the atmosphere height.
+- `src/aircraft/trainer.js`: trainer mass, inertia, wing geometry, and longitudinal coefficients. Positive elevator is stick back.
+- `src/sim/aero.js`: airflow, lift, drag, pitching moment, stall falloff, and the body-axis force rotation. At zero angle of attack, `X = −D` and `Z = −L`.
+- `src/sim/propulsion.js`: piston thrust that is full at zero speed, fades with speed, and scales with density ratio to the 0.7 power. A debug thrust fraction is used until the lever exists. Detent 0 is zero thrust.
+- `src/sim/eom.js`: aerodynamic force and pitching moment are added when an aircraft is supplied. Without an aircraft, the body stays gravity-only, so the Phase 2 fall checks still hold.
+- `src/sim/trim.js`: wings-level trim at a target speed. It solves angle of attack and elevator, uses the continuous thrust that holds that speed, and reports the nearest 0–10 detent.
+- `src/main.js`: the trainer starts in trimmed cruise near 8,000 ft and 120 knots. The overlay shows airspeed, altitude, vertical speed, angle of attack, pitch, and elevator. Debug keys move elevator and thrust until Phase 7.
+- `test/atmosphere.test.js` and `test/longitudinal.test.js`: ISA densities, force direction at zero alpha, trimmed cruise within 5%, idle descent, pitch-pulse recovery, stall speed within 3 knots, and phugoid period near `π √2 · V / g`.
+- Cruise trim uses continuous thrust so the hold is not limited by detent steps. The nearest detent is still computed.
+- The measured phugoid period is about 1.21 times `π √2 · V / g` and scales with speed. The check accepts a neighborhood from 0.7 to 1.35 of that period.
+- Clean `CLmax` is 1.48, chosen so the slow level deceleration stalls within 3 knots of 53 knots.
+- Ground effect waits for terrain height in Phase 5. Flap increments exist on the trainer data and stay at the clean setting until Phase 4.
 
 ## Decisions
 
@@ -134,7 +151,7 @@ flowchart LR
   step --> draw[Render and panel]
 ```
 
-Intended module layout. Files that exist today are `index.html`, `src/main.js`, `src/loop.js`, `src/math/vec3.js`, `src/math/quat.js`, `src/sim/state.js`, `src/sim/frames.js`, `src/sim/eom.js`, `src/sim/integrate.js`, `tools/serve.js`, and the tests.
+Intended module layout. Files that exist today are `index.html`, `src/main.js`, `src/loop.js`, `src/math/vec3.js`, `src/math/quat.js`, `src/sim/state.js`, `src/sim/frames.js`, `src/sim/eom.js`, `src/sim/integrate.js`, `src/sim/atmosphere.js`, `src/sim/aero.js`, `src/sim/propulsion.js`, `src/sim/trim.js`, `src/aircraft/trainer.js`, `tools/serve.js`, and the tests.
 
 ```text
 index.html
@@ -464,6 +481,8 @@ Completed. State, NED/body conversions, gravity-only dynamics, and the semi-impl
 Exit: from rest, altitude loss matches `½ g t²` within a fraction of a percent after 2 seconds. A pitched brick keeps its attitude while it falls. A pitched brick with an angular rate matches the quaternion check in the world. Identity attitude with a pure positive pitch rate, held to 10°, raises the nose. Positive yaw increases heading from north toward east. The quaternion norm stays 1.
 
 ### Phase 3 — Longitudinal flight and trim
+
+Completed. Atmosphere, longitudinal forces, piston thrust, and the trim solver are in place. The trainer holds a trimmed cruise, and the longitudinal exit checks pass.
 
 - ISA module, with tests at sea level and at 5,000 ft (density ratio about 0.86).
 - Lift, drag, and pitching moment. Elevator included. No roll or yaw yet.

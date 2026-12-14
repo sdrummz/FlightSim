@@ -2,7 +2,9 @@
 
 A browser flight simulator. The simulation runs at 120 Hz on a fixed step, and the view is WebGL2.
 
-Phase 2 drops a gravity-only brick and shows altitude, pitch, heading, and the quaternion norm.
+Phase 3 flies the trainer in trimmed cruise and shows airspeed, altitude, vertical speed, angle of attack, pitch, and elevator.
+
+Debug keys: W and S move the elevator, Up and Down change thrust, I selects idle, T restores trim thrust, and R resets the trimmed start.
 
 ```bash
 npm test
