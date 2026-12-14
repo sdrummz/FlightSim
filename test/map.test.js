@@ -45,6 +45,20 @@ test('the relief shows the high field above the coast', () => {
   assert.ok(highColor[1] < lowColor[1]);
 });
 
+test('open water stays a strip beside the fields', () => {
+  const bounds = mapBounds(builtInWorld.airports, harbor.position, 0.16, builtInWorld);
+  for (const airport of builtInWorld.airports) {
+    const mark = project(bounds, airport.position.x, airport.position.y, SIZE);
+    assert.ok(mark.x > 8 && mark.x < SIZE - 8, airport.name);
+    assert.ok(mark.y > 8 && mark.y < SIZE - 8, airport.name);
+  }
+  const raster = terrainRaster(builtInWorld, bounds);
+  let wet = 0;
+  for (const height of raster.heights) if (height < 1.5) wet += 1;
+  assert.ok(wet > 0, 'the shore is still on the map');
+  assert.ok(wet / raster.heights.length < 0.2, `water fraction ${wet / raster.heights.length}`);
+});
+
 test('nearby airport names do not share the same label box', () => {
   const bounds = mapBounds(builtInWorld.airports, harbor.position);
   const harborMark = project(bounds, harbor.position.x, harbor.position.y, SIZE);

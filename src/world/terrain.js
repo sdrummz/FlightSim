@@ -5,9 +5,8 @@ import { east, harbor, mesa, north } from './airports.js';
 // airport pad so the runway stays level.
 
 function hills(x, y) {
-  const roll = 22 * Math.sin(x / 900) * Math.cos(y / 1100)
-    + 9 * Math.sin(x / 340 + 1.3) * Math.sin(y / 470)
-    + 5 * Math.sin((x + y) / 180);
+  const roll = 16 * Math.sin(x / 2800) * Math.cos(y / 3200)
+    + 8 * Math.sin(x / 1600 + 1.3) * Math.sin(y / 1900);
   // A low hill just northeast of Harbor, beside the departure path.
   const foreX = (x - 2800) / 900;
   const foreY = (y - 1400) / 900;
