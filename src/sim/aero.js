@@ -1,6 +1,8 @@
 import { atmosphere } from './atmosphere.js';
 import { nedToBody, altitudeOf } from './frames.js';
 import { pistonThrust, thrustFraction } from './propulsion.js';
+import { fidelityOf } from './fidelity.js';
+import { flapSetting } from './flaps.js';
 
 const STALL_FADE = 8 * Math.PI / 180;
 
@@ -17,8 +19,7 @@ export function airflow(state, world = null) {
 }
 
 function flapDeltas(aircraft, flaps) {
-  const setting = aircraft.flaps?.[flaps] ?? aircraft.flaps?.clean ?? { cl: 0, cd: 0, cm: 0 };
-  return setting;
+  return flapSetting(aircraft, flaps);
 }
 
 export function liftCoefficient(aircraft, alpha, elevator, qHat, flaps = 'clean') {
@@ -81,22 +82,46 @@ export function bodyForceFromLiftDrag(lift, drag, alpha) {
   };
 }
 
+export function lateralCoefficients(aircraft, beta, aileron, rudder, pHat, rHat, fidelity) {
+  const adverse = fidelity.adverseYaw ? aircraft.cnAileron : 0;
+  const cy = aircraft.cyBeta * beta + aircraft.cyRudder * rudder;
+  const cl = aircraft.clBeta * beta
+    + aircraft.clAileron * aileron
+    + aircraft.clRudder * rudder
+    + aircraft.clP * pHat
+    + aircraft.clR * rHat;
+  const cn = aircraft.cnBeta * beta
+    + adverse * aileron
+    + aircraft.cnRudder * rudder
+    + aircraft.cnP * pHat
+    + aircraft.cnR * rHat;
+  return { cy, cl, cn };
+}
+
 export function longitudinalForces(state, aircraft, inputs = {}, world = null) {
   const altitude = altitudeOf(state.position);
   const air = atmosphere(altitude);
   const flow = airflow(state, world);
   const elevator = inputs.elevator ?? state.controls?.elevator ?? 0;
+  const aileron = inputs.aileron ?? state.controls?.aileron ?? 0;
+  const rudder = inputs.rudder ?? state.controls?.rudder ?? 0;
   const flaps = inputs.flaps ?? state.controls?.flaps ?? 'clean';
   const gearDown = inputs.gearDown ?? state.controls?.gearDown ?? true;
+  const fidelity = fidelityOf(inputs, state);
   const speed = flow.speed;
   const qHat = speed > 1 ? state.omega.y * aircraft.meanChord / (2 * speed) : 0;
+  const pHat = speed > 1 ? state.omega.x * aircraft.wingSpan / (2 * speed) : 0;
+  const rHat = speed > 1 ? state.omega.z * aircraft.wingSpan / (2 * speed) : 0;
   const cl = liftCoefficient(aircraft, flow.alpha, elevator, qHat, flaps);
   const cd = dragCoefficient(aircraft, cl, flow.alpha, flaps, gearDown);
   const cm = pitchingCoefficient(aircraft, flow.alpha, elevator, qHat, flaps);
+  const lateral = lateralCoefficients(aircraft, flow.beta, aileron, rudder, pHat, rHat, fidelity);
   const qbar = 0.5 * air.density * speed * speed;
   const lift = qbar * aircraft.wingArea * cl;
   const drag = qbar * aircraft.wingArea * cd;
+  const side = qbar * aircraft.wingArea * lateral.cy;
   const aero = bodyForceFromLiftDrag(lift, drag, flow.alpha);
+  aero.y = side;
   const thrust = pistonThrust(
     aircraft,
     thrustFraction(inputs, state),
@@ -109,9 +134,9 @@ export function longitudinalForces(state, aircraft, inputs = {}, world = null) {
     z: aero.z,
   };
   const moment = {
-    x: 0,
+    x: qbar * aircraft.wingArea * aircraft.wingSpan * lateral.cl,
     y: qbar * aircraft.wingArea * aircraft.meanChord * cm,
-    z: 0,
+    z: qbar * aircraft.wingArea * aircraft.wingSpan * lateral.cn,
   };
   return {
     force,
@@ -120,14 +145,20 @@ export function longitudinalForces(state, aircraft, inputs = {}, world = null) {
     thrust,
     lift,
     drag,
+    side,
     cl,
     cd,
     cm,
+    cy: lateral.cy,
+    clRoll: lateral.cl,
+    cn: lateral.cn,
     alpha: flow.alpha,
     beta: flow.beta,
     airspeed: speed,
     density: air.density,
     altitude,
     qbar,
+    flaps,
+    fidelity: fidelity.id,
   };
 }
