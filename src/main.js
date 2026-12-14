@@ -1,5 +1,6 @@
 import { airplaneById, airplanes } from './aircraft/catalog.js';
 import { createStallHorn } from './audio/stall.js';
+import { audioActive, createFlightAudio, jetRpm, pistonRpm } from './audio/synth.js';
 import {
   CONTROL_LINES,
   canStart,
@@ -34,6 +35,7 @@ const panelCtx = panel.getContext('2d');
 const keyboard = createKeyboard();
 const gamepad = createGamepad();
 const horn = createStallHorn();
+const synth = createFlightAudio();
 const session = createSession(builtInWorld);
 let seenReset = 0;
 
@@ -260,6 +262,7 @@ function beginFlight() {
   applyControls(session.flight.controls);
   showFlight();
   horn.resume();
+  synth.resume();
 }
 
 function resize() {
@@ -425,7 +428,8 @@ if (!gl) {
           steps,
         };
         if (session.phase === 'home' || !session.flight) {
-          window.flightsim = snapshot;
+          synth.update({ active: false });
+          window.flightsim = { ...snapshot, audio: synth.state };
           return;
         }
         if (session.phase === 'paused') showPause();
@@ -446,9 +450,21 @@ if (!gl) {
         );
         const drawn = scene.draw(session.flight.state, 1 / 60, steps, controls.camera);
         drawPanel(panelCtx, reading, panel.clientWidth, panel.clientHeight);
-        horn.update(reading.stalled, controls.paused || session.phase !== 'flying');
+        const soundOn = audioActive(session.phase, controls.paused);
+        const throttle = command.detent / 10;
+        const rpm = aircraft.engine === 'jet'
+          ? jetRpm(throttle, session.flight.state.engineSpool)
+          : pistonRpm(throttle, forces.airspeed, aircraft.cruiseSpeed);
+        synth.update({
+          active: soundOn,
+          throttle,
+          airspeed: forces.airspeed,
+          rpm,
+          engine: aircraft.engine,
+        });
+        horn.update(reading.stalled, !soundOn);
         showStatus(reading);
-        window.flightsim = { ...snapshot, reading, controls, drawn };
+        window.flightsim = { ...snapshot, reading, controls, drawn, audio: synth.state };
       },
       () => session.phase !== 'flying',
     );
