@@ -1,4 +1,8 @@
+import { complex } from '../aircraft/complex.js';
+import { jet } from '../aircraft/jet.js';
+import { trainer } from '../aircraft/trainer.js';
 import { bodyToNed } from '../sim/frames.js';
+import { complexAirframePanels, jetAirframePanels, trainerAirframePanels } from './airframe.js';
 import { nedToRender } from './origin.js';
 
 export function runwayCorners(runway) {
@@ -266,114 +270,29 @@ export function buildTrees(world, center, origin, half = 1800, step = 70) {
   return { vertices: new Float32Array(verts), count: sites.length };
 }
 
-export function trainerPanels(steps = 0, view = 'chase') {
-  const verts = [];
-  const cream = [0.90, 0.86, 0.74];
-  const blue = [0.18, 0.38, 0.62];
-  const dark = [0.16, 0.16, 0.18];
-  const red = [0.62, 0.18, 0.16];
-  box(verts, 0.15, 0, -0.62, 1.45, 11.0, 0.16, blue);
-  box(verts, 0.15, -5.62, -0.62, 0.95, 0.46, 0.2, [0.93, 0.78, 0.16]);
-  box(verts, 0.15, 5.62, -0.62, 0.95, 0.46, 0.2, [0.93, 0.78, 0.16]);
-  box(verts, 0.15, -2.4, -0.05, 0.08, 0.08, 1.15, dark);
-  box(verts, 0.15, 2.4, -0.05, 0.08, 0.08, 1.15, dark);
-  box(verts, -3.15, 0, -0.15, 0.85, 3.4, 0.1, blue);
-  box(verts, -3.05, 0, -0.85, 0.8, 0.1, 1.35, red);
-  if (view === 'cockpit') return verts;
-  box(verts, 0.1, 0, 0.05, 6.4, 1.05, 1.25, cream);
-  box(verts, 0.55, 0, -0.84, 1.15, 0.72, 0.48, [0.12, 0.18, 0.28]);
-  box(verts, 0.2, 0.56, -0.08, 4.2, 0.06, 0.14, red);
-  box(verts, 0.2, -0.56, -0.08, 4.2, 0.06, 0.14, red);
-  box(verts, -1.7, 0, -0.72, 1.6, 0.08, 0.28, blue);
-  box(verts, 2.7, 0, 0.0, 1.3, 0.72, 0.85, cream);
-  box(verts, 1.35, 0, 0.85, 0.12, 0.12, 0.7, dark);
-  box(verts, -0.55, -1.2, 0.9, 0.12, 0.12, 0.7, dark);
-  box(verts, -0.55, 1.2, 0.9, 0.12, 0.12, 0.7, dark);
-  box(verts, 1.35, 0, 1.22, 0.42, 0.16, 0.42, dark);
-  box(verts, -0.55, -1.2, 1.22, 0.46, 0.18, 0.46, dark);
-  box(verts, -0.55, 1.2, 1.22, 0.46, 0.18, 0.46, dark);
-
-  const angle = (steps * 0.35) % (Math.PI * 2);
-  const hub = { x: 3.45, y: 0, z: 0 };
-  const radius = 0.95;
-  for (let i = 0; i < 16; i += 1) {
-    const a0 = angle + (i / 16) * Math.PI * 2;
-    const a1 = angle + ((i + 1) / 16) * Math.PI * 2;
-    addTriangle(
-      verts,
-      hub,
-      { x: 3.45, y: Math.cos(a0) * radius, z: Math.sin(a0) * radius },
-      { x: 3.45, y: Math.cos(a1) * radius, z: Math.sin(a1) * radius },
-      [0.12, 0.12, 0.13],
-    );
-  }
-  return verts;
+export function trainerPanels(steps = 0, view = 'chase', options = {}) {
+  return trainerAirframePanels(steps, view, { ...options, aircraft: trainer });
 }
 
-function complexPanels(steps = 0, view = 'chase') {
-  const verts = [];
-  const white = [0.93, 0.94, 0.92];
-  const green = [0.16, 0.42, 0.24];
-  const dark = [0.12, 0.13, 0.12];
-  box(verts, 0.2, 0, 0.1, 1.6, 11.2, 0.18, green);
-  box(verts, 0.2, -5.7, 0.1, 1.05, 0.5, 0.22, [0.93, 0.93, 0.9]);
-  box(verts, 0.2, 5.7, 0.1, 1.05, 0.5, 0.22, [0.93, 0.93, 0.9]);
-  box(verts, -3.4, 0, 0.05, 0.9, 3.6, 0.1, green);
-  box(verts, -3.3, 0, -0.7, 0.7, 0.1, 1.2, [0.2, 0.45, 0.28]);
-  if (view === 'cockpit') return verts;
-  box(verts, 0.15, 0, 0.2, 6.8, 1.15, 1.3, white);
-  box(verts, 0.7, 0, -0.72, 1.25, 0.78, 0.46, [0.16, 0.22, 0.2]);
-  box(verts, 0.3, 0.62, 0.05, 4.4, 0.06, 0.12, green);
-  box(verts, 0.3, -0.62, 0.05, 4.4, 0.06, 0.12, green);
-  box(verts, 2.9, 0, 0.15, 1.4, 0.8, 0.9, white);
-  box(verts, 1.7, 0, 0.95, 0.12, 0.12, 0.7, dark);
-  box(verts, -0.45, -1.35, 0.95, 0.12, 0.12, 0.7, dark);
-  box(verts, -0.45, 1.35, 0.95, 0.12, 0.12, 0.7, dark);
-  const angle = (steps * 0.4) % (Math.PI * 2);
-  const hub = { x: 3.7, y: 0, z: 0.1 };
-  for (let i = 0; i < 12; i += 1) {
-    const a0 = angle + (i / 12) * Math.PI * 2;
-    const a1 = angle + ((i + 1) / 12) * Math.PI * 2;
-    addTriangle(verts, hub, {
-      x: 3.7, y: Math.cos(a0) * 0.85, z: 0.1 + Math.sin(a0) * 0.85,
-    }, {
-      x: 3.7, y: Math.cos(a1) * 0.85, z: 0.1 + Math.sin(a1) * 0.85,
-    }, [0.1, 0.12, 0.1]);
-  }
-  return verts;
+function complexPanels(steps = 0, view = 'chase', options = {}) {
+  return complexAirframePanels(steps, view, { ...options, aircraft: complex });
 }
 
-function jetPanels(view = 'chase') {
-  const verts = [];
-  const gray = [0.78, 0.8, 0.84];
-  const wing = [0.42, 0.48, 0.56];
-  const orange = [0.85, 0.42, 0.12];
-  box(verts, -0.4, 0, 0.05, 2.4, 13.5, 0.16, wing);
-  box(verts, -0.5, -6.85, 0.05, 1.3, 0.55, 0.2, orange);
-  box(verts, -0.5, 6.85, 0.05, 1.3, 0.55, 0.2, orange);
-  box(verts, -5.2, 0, -0.2, 1.3, 4.2, 0.12, wing);
-  box(verts, -5.6, 0, -1.15, 1.1, 0.12, 1.5, orange);
-  if (view === 'cockpit') return verts;
-  box(verts, 0.4, 0, 0.15, 9.2, 1.35, 1.45, gray);
-  box(verts, 1.6, 0, -0.78, 1.5, 0.7, 0.42, [0.12, 0.16, 0.22]);
-  box(verts, 4.3, 0, 0.05, 1.8, 0.9, 0.95, gray);
-  box(verts, 4.85, 0, -0.15, 0.7, 0.55, 0.5, [0.22, 0.24, 0.28]);
-  box(verts, -4.6, -0.7, 0.15, 1.4, 0.55, 0.55, [0.55, 0.58, 0.62]);
-  box(verts, -4.6, 0.7, 0.15, 1.4, 0.55, 0.55, [0.55, 0.58, 0.62]);
-  box(verts, 3.1, 0, 1.05, 0.12, 0.12, 0.8, [0.15, 0.16, 0.18]);
-  box(verts, -0.55, -1.55, 1.05, 0.12, 0.12, 0.8, [0.15, 0.16, 0.18]);
-  box(verts, -0.55, 1.55, 1.05, 0.12, 0.12, 0.8, [0.15, 0.16, 0.18]);
-  return verts;
+function jetPanels(view = 'chase', options = {}) {
+  return jetAirframePanels(view, { ...options, aircraft: jet });
 }
 
-export function aircraftPanels(aircraft, steps = 0, view = 'chase') {
-  if (aircraft?.id === 'jet') return jetPanels(view);
-  if (aircraft?.id === 'complex') return complexPanels(steps, view);
-  return trainerPanels(steps, view);
+export function aircraftPanels(aircraft, steps = 0, view = 'chase', options = {}) {
+  if (aircraft?.id === 'jet') return jetPanels(view, options);
+  if (aircraft?.id === 'complex') return complexPanels(steps, view, options);
+  return trainerPanels(steps, view, options);
 }
 
-export function buildAircraft(state, origin, steps = 0, view = 'chase') {
-  const panels = aircraftPanels(state.aircraft, steps, view);
+export function buildAircraft(state, origin, steps = 0, view = 'chase', options = {}) {
+  const panels = aircraftPanels(state.aircraft, steps, view, {
+    flaps: options.flaps ?? state.controls?.flaps ?? 'clean',
+    gearDown: options.gearDown ?? state.controls?.gearDown ?? true,
+  });
   const verts = [];
   for (let i = 0; i < panels.length; i += 11) {
     const body = { x: panels[i], y: panels[i + 1], z: panels[i + 2] };

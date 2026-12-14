@@ -455,7 +455,10 @@ if (!gl) {
           session.navigation,
           session.wind,
         );
-        const drawn = scene.draw(session.flight.state, 1 / 60, steps, controls.camera);
+        const drawn = scene.draw(session.flight.state, 1 / 60, steps, controls.camera, {
+          flaps: controls.flaps,
+          gearDown: controls.gearDown,
+        });
         drawPanel(panelCtx, reading, panel.clientWidth, panel.clientHeight);
         if (mapCanvas.width !== MAP_SIZE) {
           mapCanvas.width = MAP_SIZE;

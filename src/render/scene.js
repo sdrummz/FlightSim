@@ -94,6 +94,12 @@ void main() {
   vec3 ambient = mix(vec3(0.30, 0.28, 0.24), vec3(0.56, 0.63, 0.72), hemi);
   float sun = max(dot(n, normalize(uSun)), 0.0);
   vec3 lit = color * (ambient + sun * vec3(0.82, 0.78, 0.68));
+  if (uMode == 3) {
+    vec3 viewDir = normalize(uEye - vPos);
+    vec3 halfVec = normalize(normalize(uSun) + viewDir);
+    float spec = pow(max(dot(n, halfVec), 0.0), 42.0);
+    lit += spec * vec3(0.62, 0.60, 0.54);
+  }
   float dist = length(vPos - uEye);
   float fog = 1.0 - exp(-dist * uFogDensity);
   fragColor = vec4(mix(lit, uFog, clamp(fog, 0.0, 1.0)), 1.0);
@@ -194,7 +200,7 @@ export function createScene(gl, worldSource) {
     else gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
   }
 
-  function draw(state, dt, steps, view = 'chase') {
+  function draw(state, dt, steps, view = 'chase', options = {}) {
     const world = currentWorld();
     if (world.id !== worldId) {
       worldId = world.id;
@@ -228,7 +234,7 @@ export function createScene(gl, worldSource) {
       refresh(gl, runwayMesh, runwayBuilt.vertices);
     }
 
-    const aircraft = buildAircraft(state, origin, steps, view);
+    const aircraft = buildAircraft(state, origin, steps, view, options);
     refresh(gl, aircraftMesh, aircraft.vertices);
     const shadow = buildShadow(state, world, origin);
     refresh(gl, shadowMesh, shadow.vertices);
@@ -300,7 +306,7 @@ export function createScene(gl, worldSource) {
     drawMesh(runwayMesh, 1);
     drawMesh(treeMesh, 0);
     drawMesh(shadowMesh, 0);
-    drawMesh(aircraftMesh, 0);
+    drawMesh(aircraftMesh, 3);
     gl.bindVertexArray(null);
 
     return {
