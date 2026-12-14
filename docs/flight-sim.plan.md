@@ -1,6 +1,6 @@
 ---
 name: FlightSim
-overview: Browser flight simulator with a realistic 6-degree-of-freedom flight model, three fidelity modes, a homepage, and free-flight and cross-country modes. Phases 1 through 6 are delivered: the simulation clock, the WebGL2 view, a gravity-only rigid body, longitudinal flight with trim, six-degree flight with flaps, takeoff and landing on the runway, and the visible airplane. Remaining phases build controls, airplanes, and game modes.
+overview: Browser flight simulator with a realistic 6-degree-of-freedom flight model, three fidelity modes, a homepage, and free-flight and cross-country modes. Phases 1 through 7 are delivered: the simulation clock, the WebGL2 view, a gravity-only rigid body, longitudinal flight with trim, six-degree flight with flaps, takeoff and landing on the runway, the visible airplane, and flight from the keyboard and instrument panel. Remaining phases build airplanes and game modes.
 todos:
   - id: phase-1-repo
     content: Create the FlightSim project, local git history, and GitHub remote
@@ -34,7 +34,7 @@ todos:
     status: completed
   - id: phase-7-controls
     content: Implement the keyboard, thrust detents, flaps, gear, trim, cameras, and instruments
-    status: pending
+    status: completed
   - id: phase-8-aircraft
     content: Add the complex single and light jet, plus arcade and realistic fidelity
     status: pending
@@ -56,7 +56,7 @@ This is the working plan for the browser flight simulator in `/Users/scott/Docum
 
 The game is cartoonish to look at and serious to fly. Graphics stay simple. The flight model is a genuine rigid-body airplane, and the challenge comes from handling, stall, landing, and airplane type. Difficulty is three ways of evaluating that same model: arcade, normal, and realistic.
 
-A later worker can start from this file alone. Phases 1 through 6 are done. The next implementation phase is Phase 7.
+A later worker can start from this file alone. Phases 1 through 7 are done. The next implementation phase is Phase 8.
 
 ## What Phase 1 delivered
 
@@ -150,6 +150,17 @@ Phase 6 draws the airplane and the airport. The Phase 5 flight can be flown visu
 - `src/main.js`: the page draws the scene and keeps the flight overlay. S pulls the nose up and W pushes it down, like a stick. Positive elevator is still stick back.
 - `test/render.test.js`: origin rebasing keeps relative spacing, runway heading 0 runs north and heading 90 runs east, the chase camera sits behind the velocity and looks ahead of the nose, a banked airplane tilts the camera, and terrain samples match the height function.
 - The cockpit camera waits for Phase 7. Water is not a separate mesh.
+
+## What Phase 7 delivered
+
+Phase 7 replaces the debug keys with the flight keyboard and a panel you can fly from. S still pulls the nose up and W still pushes it down.
+
+- `src/input/keyboard.js`: the key table runs on the simulation clock, and the browser's key repeat is ignored. Attitude keys move toward full deflection at 2.5 units per second and spring back at 4. If both keys of a pair are held, that axis stays put. Thrust is eleven detents, 0 through 10. A tap moves one. Holding moves one immediately, then one more every 0.12 seconds. Flaps cycle clean, takeoff, landing. Trim steps by 0.05 and stays. C switches chase and cockpit. P pauses. G does nothing on the trainer because its gear is fixed.
+- B toggles the brakes. The key table has no brake key, and the runway start is parked with the brakes set, so takeoff needs a release. R restarts that same runway spawn. The full pause menu, including Restart, waits for Phase 9.
+- `src/ui/instruments.js`: one canvas along the bottom. Attitude indicator, airspeed, altitude, vertical speed, heading, slip ball, thrust 0–10, flaps as CLEAN, T/O, or LAND, gear, brakes, trim, and the stall light. The drawing reads sim state only.
+- `src/audio/stall.js`: a square-wave horn while the stall light is on. It is silent while paused. The light and the horn require stall angle of attack and at least 12 m/s, so a parked airplane does not chatter when the flow angle is undefined.
+- The cockpit camera sits at the pilot eye and looks forward. The fuselage, nose, propeller, and gear are hidden. The wings and tail stay.
+- A paused frame throws away its time instead of storing it, so resume does not catch up. Sound stops with the pause.
 
 ## Decisions
 
@@ -569,6 +580,8 @@ Exit: the Phase 5 airplane can be flown visually, the airport can be left until 
 
 ### Phase 7 — This keyboard, and flight by feel
 
+Completed. The key table, thrust detents, flap cycle, trim, cockpit camera, instrument panel, and stall horn are in place. S pulls the nose up and W pushes it down.
+
 - Implement the key table, sim-time repeats, the 0–10 thrust lever, the three-step flap cycle, gear toggle, trim, and C between third person and cockpit.
 - Instrument canvas listed above, driven only by sim state.
 - Panel labels for thrust, flaps, and gear.
@@ -576,7 +589,7 @@ Exit: the Phase 5 airplane can be flown visually, the airport can be left until 
 - Cockpit camera.
 - P freezes the sim. The full pause menu can wait for Phase 9.
 
-Exit: from a runway start at thrust 0 and clean flaps, ten taps of Up reach maximum thrust, holding Up walks the same eleven detents, and Down returns to 0. F cycles clean, takeoff, landing, and back to clean. W raises the nose and releases back to center. A and D roll and release. Q and E yaw and release. C switches views both ways. A person who was not watching the debug numbers can take off, fly a box pattern, and land the trainer using the panel. Pause freezes both sim time and sound. A thrust-detent test covers 0 to 10 and back.
+Exit: from a runway start at thrust 0 and clean flaps, ten taps of Up reach maximum thrust, holding Up walks the same eleven detents, and Down returns to 0. F cycles clean, takeoff, landing, and back to clean. S raises the nose and releases back to center. W lowers the nose. A and D roll and release. Q and E yaw and release. C switches views both ways. A person who was not watching the debug numbers can take off, fly a box pattern, and land the trainer using the panel. Pause freezes both sim time and sound. A thrust-detent test covers 0 to 10 and back.
 
 ### Phase 8 — Three airplanes and three difficulties
 
