@@ -720,6 +720,10 @@ Played, once Phase 7 exists, and again after each airplane:
 
 When a handling change is only visible in a graph and a pilot cannot feel it, leave it out.
 
+## Follow-on: engine sound
+
+The engine tone is still synthesized, with no audio files. A piston is an exhaust pulse at the four-cylinder firing rate, a sub-harmonic, a quiet upper harmonic, prop hiss, and an idle lope that fades as the throttle opens. The lowpass opens with throttle and RPM. A jet is a fan sine and its octave, plus band-passed noise whose center rises with throttle. Wind noise is unchanged. Both still go silent when the flight is paused or over.
+
 ## How to run what exists
 
 ```bash

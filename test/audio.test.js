@@ -4,7 +4,12 @@ import {
   audioActive,
   engineFrequency,
   engineGain,
+  jetFanHz,
+  jetRushHz,
   jetRpm,
+  pistonCutoff,
+  pistonFiringHz,
+  pistonLope,
   pistonRpm,
   windGain,
 } from '../src/audio/synth.js';
@@ -31,4 +36,17 @@ test('engine and wind sound follow the session, the throttle, and the airspeed',
   assert.ok(jetRpm(1, 1) > jetRpm(0, 0));
   assert.ok(jetRpm(1, 0.2) < jetRpm(1, 1));
   assert.ok(engineFrequency(jetRpm(1, 1), 'jet') > engineFrequency(jetRpm(0, 0), 'jet'));
+});
+
+test('a piston fires with the crank and lopes at idle, and a jet whine rises with the fan', () => {
+  const idle = pistonRpm(0, 0, 60);
+  const full = pistonRpm(1, 60, 60);
+  assert.equal(pistonFiringHz(2400), 80);
+  assert.ok(pistonFiringHz(full) > pistonFiringHz(idle));
+  assert.ok(pistonLope(0) > pistonLope(1) + 0.1);
+  assert.ok(pistonCutoff(1, full) > pistonCutoff(0, idle) + 800);
+  assert.ok(jetFanHz(jetRpm(1, 1)) > jetFanHz(jetRpm(0, 0)) + 200);
+  assert.ok(jetRushHz(1) > jetRushHz(0) + 1000);
+  assert.equal(engineFrequency(idle, 'piston'), pistonFiringHz(idle));
+  assert.equal(engineFrequency(jetRpm(1, 0.4), 'jet'), jetFanHz(jetRpm(1, 0.4)));
 });
