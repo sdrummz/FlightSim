@@ -1,6 +1,6 @@
 import { atmosphere } from '../sim/atmosphere.js';
 import { altitudeOf, headingOf, bodyToNed } from '../sim/frames.js';
-import { gearForces, gearLimitMetersPerSecond, wingStrike } from '../sim/ground.js';
+import { envelopeEvent, gearForces, gearLimitMetersPerSecond, wingStrike } from '../sim/ground.js';
 import { GRAVITY } from '../sim/eom.js';
 
 const KNOT = 0.514444;
@@ -81,6 +81,15 @@ export function observeGround(previous, next, inputs, world) {
   };
 
   if (observed.crashed) return observed;
+
+  const speed = Math.hypot(next.velocity.x, next.velocity.y, next.velocity.z);
+  const envelope = envelopeEvent(next.loadFactor, speed, aircraft, inputs.fidelity ?? next.fidelity ?? 'normal');
+  if (envelope === 'overspeed' || envelope === 'overstress') {
+    observed.crashed = true;
+    observed.crashReason = envelope;
+    return observed;
+  }
+  observed.overspeed = Boolean(aircraft.vne && speed > aircraft.vne);
 
   if (wingStrike(next, aircraft, world)) {
     observed.crashed = true;

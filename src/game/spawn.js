@@ -24,6 +24,7 @@ export function parkedOnRunway(aircraft, world, options = {}) {
     mass: aircraft.mass,
     inertia: { ...aircraft.inertia },
     aircraft,
+    engineSpool: 0,
     brakes: 1,
     controls: {
       elevator: 0,
@@ -35,6 +36,40 @@ export function parkedOnRunway(aircraft, world, options = {}) {
       brakes: 1,
     },
   });
+}
+
+export function airborneTrimmed(aircraft, world, options = {}) {
+  const runway = world.airports[0].runways[0];
+  const speed = options.speed ?? aircraft.cruiseSpeed;
+  const altitude = options.altitude ?? aircraft.cruiseAltitude;
+  const flaps = options.flaps ?? 'clean';
+  const trimmed = trim(aircraft, speed, altitude, flaps);
+  const heading = (options.heading ?? runway.heading) * Math.PI / 180;
+  const attitude = multiply(
+    fromAxisAngle({ x: 0, y: 0, z: 1 }, heading),
+    fromAxisAngle({ x: 0, y: 1, z: 0 }, trimmed.alpha),
+  );
+  const along = options.along ?? 0;
+  const position = {
+    x: runway.threshold.x + Math.cos(heading) * along,
+    y: runway.threshold.y + Math.sin(heading) * along,
+    z: -altitude,
+  };
+  return {
+    trimmed,
+    state: createState({
+      ...trimmed.state,
+      position,
+      attitude,
+      velocity: nedToBody(attitude, {
+        x: Math.cos(heading) * speed,
+        y: Math.sin(heading) * speed,
+        z: 0,
+      }),
+      aircraft,
+      engineSpool: trimmed.thrust,
+    }),
+  };
 }
 
 export function approachState(aircraft, world, options = {}) {

@@ -13,16 +13,32 @@ export function thrustFraction(inputs = {}, state = {}) {
 }
 
 export function pistonThrust(aircraft, fraction, airspeed, density) {
+  return engineThrust({ ...aircraft, engine: 'piston' }, fraction, airspeed, density, null);
+}
+
+export function engineThrust(aircraft, fraction, airspeed, density, fidelity = null) {
   const command = clamp01(fraction);
   if (command === 0) return 0;
   const sigma = Math.max(0, density / SEA_LEVEL_DENSITY);
+  const exponent = fidelity?.densityExponent ?? 0.7;
+  const densityScale = sigma ** exponent;
+  if (aircraft.engine === 'jet') return aircraft.maxThrust * command * densityScale;
   const speed = Math.max(0, airspeed);
   const fade = 1 / (1 + speed / aircraft.thrustFadeSpeed);
-  return aircraft.maxThrust * command * sigma ** 0.7 * fade;
+  return aircraft.maxThrust * command * densityScale * fade;
+}
+
+export function nextSpool(state, inputs, dt, command, fidelity) {
+  if (!fidelity?.spool || (inputs.aircraft ?? state.aircraft)?.engine !== 'jet') return command;
+  const aircraft = inputs.aircraft ?? state.aircraft;
+  const current = state.engineSpool ?? 0;
+  const tau = aircraft.spoolTau ?? 1.7;
+  const step = Math.max(0, dt);
+  return current + (command - current) * (1 - Math.exp(-step / tau));
 }
 
 export function nearestDetent(aircraft, thrust, airspeed, density) {
-  const full = pistonThrust(aircraft, 1, airspeed, density);
+  const full = engineThrust(aircraft, 1, airspeed, density, null);
   if (full <= 0) return 0;
   const detent = Math.round((thrust / full) * 10);
   return Math.max(0, Math.min(10, detent));

@@ -1,5 +1,5 @@
-// Fidelity flags. Phase 4 uses the normal model. Arcade and realistic
-// keep the same force build and are tuned in a later phase.
+// Fidelity flags. The airplane is the same. The mode chooses which
+// terms are added and how hard the limits are.
 
 export const FIDELITY = {
   arcade: {
@@ -8,6 +8,14 @@ export const FIDELITY = {
     coordinationAssist: true,
     adverseYaw: false,
     groundEffect: false,
+    extraPitchDamping: true,
+    propEffects: false,
+    spool: false,
+    integrator: 'euler',
+    densityExponent: 0.2,
+    gearScale: 0.65,
+    overspeedCrash: false,
+    overstress: false,
   },
   normal: {
     id: 'normal',
@@ -15,13 +23,29 @@ export const FIDELITY = {
     coordinationAssist: false,
     adverseYaw: true,
     groundEffect: true,
+    extraPitchDamping: false,
+    propEffects: false,
+    spool: false,
+    integrator: 'euler',
+    densityExponent: 0.7,
+    gearScale: 1,
+    overspeedCrash: false,
+    overstress: false,
   },
   realistic: {
     id: 'realistic',
-    stall: 'break',
+    stall: 'firm',
     coordinationAssist: false,
     adverseYaw: true,
     groundEffect: true,
+    extraPitchDamping: false,
+    propEffects: true,
+    spool: true,
+    integrator: 'heun',
+    densityExponent: 0.7,
+    gearScale: 1,
+    overspeedCrash: true,
+    overstress: true,
   },
 };
 

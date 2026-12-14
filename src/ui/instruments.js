@@ -57,6 +57,8 @@ export function panelReading(state, controls, forces, aircraft) {
     crashed: Boolean(state.crashed),
     crashReason: state.crashReason || '',
     camera: controls.camera,
+    aircraftName: aircraft.name,
+    fidelity: forces.fidelity,
   };
 }
 

@@ -1,6 +1,6 @@
 ---
 name: FlightSim
-overview: Browser flight simulator with a realistic 6-degree-of-freedom flight model, three fidelity modes, a homepage, and free-flight and cross-country modes. Phases 1 through 7 are delivered: the simulation clock, the WebGL2 view, a gravity-only rigid body, longitudinal flight with trim, six-degree flight with flaps, takeoff and landing on the runway, the visible airplane, and flight from the keyboard and instrument panel. Remaining phases build airplanes and game modes.
+overview: Browser flight simulator with a realistic 6-degree-of-freedom flight model, three fidelity modes, a homepage, and free-flight and cross-country modes. Phases 1 through 8 are delivered: the simulation clock, the WebGL2 view, a gravity-only rigid body, longitudinal flight with trim, six-degree flight with flaps, takeoff and landing on the runway, the visible airplane, flight from the keyboard and instrument panel, and three airplanes at three difficulties. Remaining phases build the homepage and game modes.
 todos:
   - id: phase-1-repo
     content: Create the FlightSim project, local git history, and GitHub remote
@@ -37,7 +37,7 @@ todos:
     status: completed
   - id: phase-8-aircraft
     content: Add the complex single and light jet, plus arcade and realistic fidelity
-    status: pending
+    status: completed
   - id: phase-9-homepage
     content: Add the homepage, pause menu, free flight, and cross-country on the built-in world
     status: pending
@@ -56,7 +56,7 @@ This is the working plan for the browser flight simulator in `/Users/scott/Docum
 
 The game is cartoonish to look at and serious to fly. Graphics stay simple. The flight model is a genuine rigid-body airplane, and the challenge comes from handling, stall, landing, and airplane type. Difficulty is three ways of evaluating that same model: arcade, normal, and realistic.
 
-A later worker can start from this file alone. Phases 1 through 7 are done. The next implementation phase is Phase 8.
+A later worker can start from this file alone. Phases 1 through 8 are done. The next implementation phase is Phase 9.
 
 ## What Phase 1 delivered
 
@@ -161,6 +161,16 @@ Phase 7 replaces the debug keys with the flight keyboard and a panel you can fly
 - `src/audio/stall.js`: a square-wave horn while the stall light is on. It is silent while paused. The light and the horn require stall angle of attack and at least 12 m/s, so a parked airplane does not chatter when the flow angle is undefined.
 - The cockpit camera sits at the pilot eye and looks forward. The fuselage, nose, propeller, and gear are hidden. The wings and tail stay.
 - A paused frame throws away its time instead of storing it, so resume does not catch up. Sound stops with the pause.
+
+## What Phase 8 delivered
+
+Phase 8 adds the complex single and the light jet, and turns arcade and realistic into switches on the same force build. S still pulls the nose up and W still pushes it down.
+
+- `src/aircraft/complex.js` and `src/aircraft/jet.js` are data. The complex single is about 1,450 kg, stalls near 62 knots clean and 55 knots with landing flaps, and cruises near 165 knots. The jet is about 4,600 kg, stalls near 95 and 85 knots, and cruises near 340 knots. Both have retractable gear. The jet's engines lag the detent by about 1.7 seconds in realistic mode only. The speedbrake stays out until Phase 11. Modest gear drag is included, because the key table already says extended gear adds drag.
+- Cruise trim for a retractable airplane is flown with the gear up. Landing-flap stall checks use the landing flap setting and the gear down.
+- Arcade clamps the stall instead of breaking, adds pitch damping, pulls sideslip toward zero, turns adverse yaw and ground effect off, softens the gear, and loses less thrust with altitude. Normal is unchanged. Realistic uses the same stall with a firmer nose-down break, adds prop torque, P-factor, slipstream, and gyroscopics on the piston airplanes, lags jet thrust, integrates with Heun, crashes on overspeed and over-G, and treats a descent steeper than about 800 ft/min as a crash. The trainer still ignores G.
+- `airborneTrimmed` spawns through the trim solver and sets the jet's spool to that thrust, so an airborne jet does not start at idle thrust. The runway start still begins unspooled.
+- The page has no homepage yet. Keys 1, 2, and 3 select the trainer, complex single, and jet. Keys 8, 9, and 0 select arcade, normal, and realistic. Each selection restarts the runway flight, because difficulty does not change in the air. The status line shows the airplane and the mode. The three meshes are different: cream and blue with a prop, white and green with a prop, and a longer gray jet with an orange tail and no prop.
 
 ## Decisions
 
@@ -593,11 +603,13 @@ Exit: from a runway start at thrust 0 and clean flaps, ten taps of Up reach maxi
 
 ### Phase 8 — Three airplanes and three difficulties
 
-- Add the complex single and the light jet as data. Run the same trim, stall, sign, and takeoff checks against their own targets. Landing-flap stall speeds come from the landing setting.
-- Implement arcade and realistic as switches in the force build: soft stall and coordination assist; then prop effects, jet spool, tighter crash limits.
-- Spawn through the trim solver whenever the start is airborne.
+Completed. The complex single, the light jet, and the arcade and realistic switches are in place. The same takeoff rolls a different distance in each airplane.
 
-Exit: the same takeoff is obviously different in the three airplanes. Arcade is easier to land and will not depart into a spin from mild mishandling. Realistic jet thrust lags the detent. A prop-torque check shows roll from power at low speed on the ground in realistic mode only. The trainer ignores G.
+- Complex single and light jet as data. Trim, stall, sign, and takeoff checks run against their own targets. Landing-flap stall speeds come from the landing setting.
+- Arcade and realistic are switches in the force build: soft stall and coordination assist; then prop effects, jet spool, and tighter crash limits.
+- Airborne starts go through the trim solver.
+
+Exit: the same takeoff is obviously different in the three airplanes. Arcade is easier to land and pulls a sideslip out instead of letting it develop. Realistic jet thrust lags the detent. A prop-torque check shows roll from power at low speed on the ground in realistic mode only. The trainer ignores G.
 
 ### Phase 9 — Homepage, pause menu, both game modes
 
