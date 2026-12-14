@@ -2,6 +2,7 @@ import { add, cross, scale, sub } from '../math/vec3.js';
 import { multiply, normalize } from '../math/quat.js';
 import { bodyToNed } from './frames.js';
 import { deriv } from './eom.js';
+import { observeGround } from '../game/landing.js';
 
 function addScaled(a, b, s) {
   return add(a, scale(b, s));
@@ -44,5 +45,6 @@ function scaleQuat(q, s) {
 }
 
 export function step(state, dt, inputs = {}, world = null) {
-  return integrate(state, deriv(state, inputs, world), dt);
+  const next = integrate(state, deriv(state, inputs, world), dt);
+  return observeGround(state, next, inputs, world);
 }
