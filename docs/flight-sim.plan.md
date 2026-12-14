@@ -1,6 +1,6 @@
 ---
 name: FlightSim
-overview: Browser flight simulator with a realistic 6-degree-of-freedom flight model, three fidelity modes, a homepage, and free-flight and cross-country modes. Phases 1 through 10 are delivered: the simulation clock, the WebGL2 view, a gravity-only rigid body, longitudinal flight with trim, six-degree flight with flaps, takeoff and landing on the runway, the visible airplane, flight from the keyboard and instrument panel, three airplanes at three difficulties, the homepage with free flight and cross-country, and seeded worlds. Remaining phases build wind and the gamepad.
+overview: Browser flight simulator with a realistic 6-degree-of-freedom flight model, three fidelity modes, a homepage, and free-flight and cross-country modes. Phases 1 through 11 are delivered: the simulation clock, the WebGL2 view, a gravity-only rigid body, longitudinal flight with trim, six-degree flight with flaps, takeoff and landing on the runway, the visible airplane, flight from the keyboard and instrument panel, three airplanes at three difficulties, the homepage with free flight and cross-country, seeded worlds, wind, engine and wind sound, and the gamepad. Phase 11 is the last numbered phase.
 todos:
   - id: phase-1-repo
     content: Create the FlightSim project, local git history, and GitHub remote
@@ -46,7 +46,7 @@ todos:
     status: completed
   - id: phase-11-wind
     content: Add session wind, engine and wind audio, and gamepad input
-    status: pending
+    status: completed
 isProject: false
 ---
 
@@ -56,7 +56,7 @@ This is the working plan for the browser flight simulator in `/Users/scott/Docum
 
 The game is cartoonish to look at and serious to fly. Graphics stay simple. The flight model is a genuine rigid-body airplane, and the challenge comes from handling, stall, landing, and airplane type. Difficulty is three ways of evaluating that same model: arcade, normal, and realistic.
 
-A later worker can start from this file alone. Phases 1 through 10 are done. The next implementation phase is Phase 11.
+A later worker can start from this file alone. Phases 1 through 11 are done. Phase 11 is the last numbered phase. What remains is the later list at the end of that phase: turbulence, another airplane, a mouse yoke, a navigation sketch, real airport coordinates, and a WebGPU renderer.
 
 ## What Phase 1 delivered
 
@@ -203,6 +203,18 @@ Judgment calls, so the next phase does not undo them:
 - The high airport is a flat pad blended in over about 2.2 km. The hills stay small, so the high field reads as a mesa rather than a mountain range.
 - The far plane stays 18 km. A destination 15 to 80 nm away is not drawn until the camera is within that distance. Bearing and distance still show, and the fog would hide it at that range anyway.
 - Wind is still calm and does not push the airplane.
+
+## What Phase 11 delivered
+
+Phase 11 is the last numbered phase. Wind pushes the airplane, the built-in world has its short runway and its high runway, and the keyboard and a gamepad fly the same thrust lever.
+
+- The homepage takes wind direction and speed. The briefing and the panel show them. Direction is where the wind comes from, and the flight model subtracts that air-mass velocity before it computes angle of attack and sideslip. Holding the runway heading in a crosswind drifts off the centerline. Crabbing into the wind takes the sideslip out. Realistic mode also yaws the nose into the wind on the ground. Arcade and normal do not add that extra ground moment.
+- East Strip is an 800 m runway on heading 090, about 6 nm east of Harbor Field. Mesa Field is at 8,000 ft on heading 220. Harbor Field and North Field are unchanged, and a realistic trainer takeoff at Mesa Field is clearly longer than the same takeoff at Harbor Field.
+- Retractable gear drag was already in the complex single and the jet. This phase locks that in. V toggles a drag increment on the jet only. The trainer ignores it.
+- A standard gamepad maps onto the same actions. The left stick is pitch and roll, back is nose up, the bumpers are rudder, and the triggers step detents 0 through 10.
+- Engine tone follows piston RPM or jet spool, and a generated wind noise follows airspeed. Both are silent on the homepage, while paused, and after the flight ends. `PHYSICS.md` records the axis conventions, the pilot-intent signs, and the tuning checklist.
+
+Still later, and not part of a numbered phase: Dryden turbulence in realistic mode, another airplane, a mouse yoke, a navigation sketch, real airport coordinates, and a WebGPU renderer. Multiplayer, ATC, weather radar, icing, a glass cockpit, VR, and phone touch stay out of scope.
 
 ## Decisions
 
@@ -665,14 +677,18 @@ Exit: the same seed produces the same airports and the same height samples. A ge
 
 ### Phase 11 — Wind, sound, gamepad
 
-- Session wind entered on the briefing and shown on the panel. Wind affects the airborne airplane and the approach.
-- The other built-in airports, including the high-elevation one, if they are not already present.
-- Retractable gear drag and speedbrake on the jet.
+Completed. This is the last numbered phase.
+
+- Session wind entered on the briefing and shown on the panel. Wind affects the airborne airplane and the approach. Realistic mode also weathervanes on the ground.
+- East Strip and Mesa Field are on the built-in world. Harbor Field and North Field stay the test runways.
+- Retractable gear drag and the jet speedbrake on V.
 - Gamepad mapping onto the same actions and the same thrust detents.
 - Engine and wind synth tied to RPM, throttle, and airspeed.
-- A short `PHYSICS.md` that repeats the axis conventions, the pilot-intent control signs, and the tuning checklist so the next airplane does not restart the argument.
+- `PHYSICS.md` repeats the axis conventions, the pilot-intent control signs, and the tuning checklist.
 
 Exit: with a crosswind set, a normal-mode landing needs a deliberate slip or crab. The high airport makes the realistic trainer's takeoff roll clearly longer. Gamepad and keyboard fly the same 0–10 thrust lever. Sound starts and stops with the session.
+
+Still later: Dryden turbulence, another airplane, a mouse yoke, a navigation sketch, real airport coordinates, and a WebGPU renderer.
 
 ## How to know the physics are real
 
