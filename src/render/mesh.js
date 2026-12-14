@@ -181,8 +181,61 @@ export function trainerPanels(steps = 0, view = 'chase') {
   return verts;
 }
 
+function complexPanels(steps = 0, view = 'chase') {
+  const verts = [];
+  const white = [0.93, 0.94, 0.92];
+  const green = [0.16, 0.42, 0.24];
+  const dark = [0.12, 0.13, 0.12];
+  box(verts, 0.2, 0, 0.1, 1.6, 11.2, 0.18, green);
+  box(verts, -3.4, 0, 0.05, 0.9, 3.6, 0.1, green);
+  box(verts, -3.3, 0, -0.7, 0.7, 0.1, 1.2, [0.2, 0.45, 0.28]);
+  if (view === 'cockpit') return verts;
+  box(verts, 0.15, 0, 0.2, 6.8, 1.15, 1.3, white);
+  box(verts, 2.9, 0, 0.15, 1.4, 0.8, 0.9, white);
+  box(verts, 1.7, 0, 0.95, 0.12, 0.12, 0.7, dark);
+  box(verts, -0.45, -1.35, 0.95, 0.12, 0.12, 0.7, dark);
+  box(verts, -0.45, 1.35, 0.95, 0.12, 0.12, 0.7, dark);
+  const angle = (steps * 0.4) % (Math.PI * 2);
+  const hub = { x: 3.7, y: 0, z: 0.1 };
+  for (let i = 0; i < 12; i += 1) {
+    const a0 = angle + (i / 12) * Math.PI * 2;
+    const a1 = angle + ((i + 1) / 12) * Math.PI * 2;
+    addTriangle(verts, hub, {
+      x: 3.7, y: Math.cos(a0) * 0.85, z: 0.1 + Math.sin(a0) * 0.85,
+    }, {
+      x: 3.7, y: Math.cos(a1) * 0.85, z: 0.1 + Math.sin(a1) * 0.85,
+    }, [0.1, 0.12, 0.1]);
+  }
+  return verts;
+}
+
+function jetPanels(view = 'chase') {
+  const verts = [];
+  const gray = [0.78, 0.8, 0.84];
+  const wing = [0.42, 0.48, 0.56];
+  const orange = [0.85, 0.42, 0.12];
+  box(verts, -0.4, 0, 0.05, 2.4, 13.5, 0.16, wing);
+  box(verts, -5.2, 0, -0.2, 1.3, 4.2, 0.12, wing);
+  box(verts, -5.6, 0, -1.15, 1.1, 0.12, 1.5, orange);
+  if (view === 'cockpit') return verts;
+  box(verts, 0.4, 0, 0.15, 9.2, 1.35, 1.45, gray);
+  box(verts, 4.3, 0, 0.05, 1.8, 0.9, 0.95, gray);
+  box(verts, -4.6, -0.7, 0.15, 1.4, 0.55, 0.55, [0.55, 0.58, 0.62]);
+  box(verts, -4.6, 0.7, 0.15, 1.4, 0.55, 0.55, [0.55, 0.58, 0.62]);
+  box(verts, 3.1, 0, 1.05, 0.12, 0.12, 0.8, [0.15, 0.16, 0.18]);
+  box(verts, -0.55, -1.55, 1.05, 0.12, 0.12, 0.8, [0.15, 0.16, 0.18]);
+  box(verts, -0.55, 1.55, 1.05, 0.12, 0.12, 0.8, [0.15, 0.16, 0.18]);
+  return verts;
+}
+
+export function aircraftPanels(aircraft, steps = 0, view = 'chase') {
+  if (aircraft?.id === 'jet') return jetPanels(view);
+  if (aircraft?.id === 'complex') return complexPanels(steps, view);
+  return trainerPanels(steps, view);
+}
+
 export function buildAircraft(state, origin, steps = 0, view = 'chase') {
-  const panels = trainerPanels(steps, view);
+  const panels = aircraftPanels(state.aircraft, steps, view);
   const verts = [];
   for (let i = 0; i < panels.length; i += 11) {
     const body = { x: panels[i], y: panels[i + 1], z: panels[i + 2] };
