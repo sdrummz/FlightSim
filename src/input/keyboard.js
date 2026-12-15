@@ -8,7 +8,9 @@ import { cycleFlaps } from '../sim/flaps.js';
 export const SURFACE_RATE = 2.5;
 export const SURFACE_RETURN = 4;
 export const DETENT_REPEAT = 0.12;
-export const TRIM_STEP = 0.05;
+// A click of 0.05 pitched the trainer through several hundred feet a minute.
+// 0.005 is small enough that one tap stays near level.
+export const TRIM_STEP = 0.005;
 
 export function createKeyboard() {
   return {

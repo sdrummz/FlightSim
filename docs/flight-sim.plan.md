@@ -750,6 +750,10 @@ A look pass landed on the WebGL2 view. One lower sun, material lighting, denser 
 
 The detailed terrain reaches several kilometers, and each mesh crossfades on camera distance while its vertices morph onto the next lattice, so the boundary is not a hard block. The far mesh fades into the horizon instead of ending in a cut. Cockpit view sits behind a windshield frame and a glare shield, with the nose and cowl in sight and the trainer wing across the top of the windshield; the chase camera is unchanged. Forest stands are denser, and near canopies are lumpy rather than boxes. House gables and the hangar barrel are closed, so the roofs no longer show open ends. Generated airports sit about 12 to 40 nm apart, still one shore and still inside a 10 minute jet leg. The built-in fields are a little closer too. Harbor Field itself is unmoved.
 
+## Follow-on: steady flight
+
+The chase camera moves with the airplane, then eases only the viewing offset, so a long frame cannot throw the airplane forward and then drag it back. Terrain, trees, and water rebuild one mesh a frame. A recenter leaves the old mesh in place and the shader shifts it, instead of rebuilding every lattice in the same frame. Cockpit view is on the centerline behind the windshield, and the nose is closed by a firewall. Trim steps are 0.005, so one click stays near level. S still pulls the nose up and W pushes it down.
+
 ## How to run what exists
 
 ```bash
