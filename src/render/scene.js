@@ -108,12 +108,19 @@ export function createScene(gl, worldSource) {
   let farCenter = null;
   let treeCenter = null;
   let waterCenter = null;
+  let nearOrigin = null;
+  let midOrigin = null;
+  let farOrigin = null;
+  let treeOrigin = null;
+  let waterOrigin = null;
   let fieldOrigin = null;
   let initialized = false;
   let worldId = '';
   let clock = 0;
 
-  function drawMesh(mesh, mode, fade0 = 0, fade1 = 0) {
+  function drawMesh(mesh, mode, fade0 = 0, fade1 = 0, builtOrigin = null) {
+    const shift = builtOrigin ? nedToRender(builtOrigin, origin) : { x: 0, y: 0, z: 0 };
+    gl.uniform3f(gl.getUniformLocation(scene, 'uShift'), shift.x, shift.y, shift.z);
     gl.uniform1i(gl.getUniformLocation(scene, 'uMode'), mode);
     gl.uniform1f(gl.getUniformLocation(scene, 'uFade0'), fade0);
     gl.uniform1f(gl.getUniformLocation(scene, 'uFade1'), fade1);
@@ -131,69 +138,106 @@ export function createScene(gl, worldSource) {
       farCenter = null;
       treeCenter = null;
       waterCenter = null;
+      nearOrigin = null;
+      midOrigin = null;
+      farOrigin = null;
+      treeOrigin = null;
+      waterOrigin = null;
       fieldOrigin = null;
       initialized = false;
+      for (const mesh of [terrainMesh, midMesh, farMesh, treeMesh, waterMesh, fieldMesh, runwayMesh]) {
+        mesh.count = 0;
+      }
     }
     if (!initialized) {
       origin = createOrigin(state.position);
       initialized = true;
     }
     const runwayWidth = world.airports[0].runways[0].width;
-    const nextOrigin = rebaseOrigin(origin, state.position);
-    const rebased = nextOrigin !== origin;
-    origin = nextOrigin;
+    origin = rebaseOrigin(origin, state.position);
     updateChase(chase, state, dt, world);
 
-    if (rebased) {
-      nearCenter = null;
-      midCenter = null;
-      farCenter = null;
-      treeCenter = null;
-      waterCenter = null;
-      fieldOrigin = null;
-    }
-    const drift = (center) => (center
+    // One heavy mesh per frame. A recenter used to rebuild every lattice,
+    // the trees, and the water together, and the stalled time came back as
+    // a lunge. Meshes stay in the origin they were built with; the shader
+    // shifts them until the next quiet rebuild.
+    const driftOf = (center) => (center
       ? Math.hypot(state.position.x - center.x, state.position.y - center.y)
-      : Infinity);
+      : 1e12);
     const [nearLod, midLod, farLod] = TERRAIN_LODS;
-    if (drift(nearCenter) > nearLod.drift) {
-      const near = buildTerrain(world, state.position, origin, nearLod.half, nearLod.step, {
-        fade0: nearLod.fade0,
-        morphStep: nearLod.morphStep,
-        margin: nearLod.drift,
+    const jobs = [];
+    if (driftOf(nearCenter) > nearLod.drift) {
+      jobs.push({
+        distance: driftOf(nearCenter) / nearLod.drift,
+        run: () => {
+          const near = buildTerrain(world, state.position, origin, nearLod.half, nearLod.step, {
+            fade0: nearLod.fade0,
+            morphStep: nearLod.morphStep,
+            margin: nearLod.drift,
+          });
+          refresh(gl, terrainMesh, near.vertices, near.indices);
+          nearCenter = near.center;
+          nearOrigin = origin;
+        },
       });
-      refresh(gl, terrainMesh, near.vertices, near.indices);
-      nearCenter = near.center;
     }
-    if (drift(midCenter) > midLod.drift) {
-      const mid = buildTerrain(world, state.position, origin, midLod.half, midLod.step, {
-        fade0: midLod.fade0,
-        morphStep: midLod.morphStep,
-        margin: midLod.drift,
+    if (driftOf(midCenter) > midLod.drift) {
+      jobs.push({
+        distance: driftOf(midCenter) / midLod.drift,
+        run: () => {
+          const mid = buildTerrain(world, state.position, origin, midLod.half, midLod.step, {
+            fade0: midLod.fade0,
+            morphStep: midLod.morphStep,
+            margin: midLod.drift,
+          });
+          refresh(gl, midMesh, mid.vertices, mid.indices);
+          midCenter = mid.center;
+          midOrigin = origin;
+        },
       });
-      refresh(gl, midMesh, mid.vertices, mid.indices);
-      midCenter = mid.center;
     }
-    if (drift(farCenter) > farLod.drift) {
-      const far = buildTerrain(world, state.position, origin, farLod.half, farLod.step, {
-        fade0: farLod.fade0,
-        morphStep: farLod.morphStep,
-        margin: farLod.drift,
+    if (driftOf(farCenter) > farLod.drift) {
+      jobs.push({
+        distance: driftOf(farCenter) / farLod.drift,
+        run: () => {
+          const far = buildTerrain(world, state.position, origin, farLod.half, farLod.step, {
+            fade0: farLod.fade0,
+            morphStep: farLod.morphStep,
+            margin: farLod.drift,
+          });
+          refresh(gl, farMesh, far.vertices, far.indices);
+          farCenter = far.center;
+          farOrigin = origin;
+        },
       });
-      refresh(gl, farMesh, far.vertices, far.indices);
-      farCenter = far.center;
     }
-    if (drift(treeCenter) > TREE_RANGE.drift) {
-      const trees = buildTrees(world, state.position, origin, TREE_RANGE.half, TREE_RANGE.step);
-      refresh(gl, treeMesh, trees.vertices);
-      treeCenter = { x: state.position.x, y: state.position.y };
+    if (driftOf(treeCenter) > TREE_RANGE.drift) {
+      jobs.push({
+        distance: driftOf(treeCenter) / TREE_RANGE.drift,
+        run: () => {
+          const trees = buildTrees(world, state.position, origin, TREE_RANGE.half, TREE_RANGE.step);
+          refresh(gl, treeMesh, trees.vertices);
+          treeCenter = { x: state.position.x, y: state.position.y };
+          treeOrigin = origin;
+        },
+      });
     }
-    if (drift(waterCenter) > WATER_RANGE.drift) {
-      const water = buildWater(world, state.position, origin, WATER_RANGE.half, WATER_RANGE.step);
-      refresh(gl, waterMesh, water.vertices);
-      waterCenter = { x: state.position.x, y: state.position.y };
+    if (driftOf(waterCenter) > WATER_RANGE.drift) {
+      jobs.push({
+        distance: driftOf(waterCenter) / WATER_RANGE.drift,
+        run: () => {
+          const water = buildWater(world, state.position, origin, WATER_RANGE.half, WATER_RANGE.step);
+          refresh(gl, waterMesh, water.vertices);
+          waterCenter = { x: state.position.x, y: state.position.y };
+          waterOrigin = origin;
+        },
+      });
     }
-    if (fieldOrigin !== origin) {
+    if (jobs.length) {
+      jobs.sort((a, b) => b.distance - a.distance);
+      jobs[0].run();
+    }
+    if (!fieldOrigin) {
       refresh(gl, fieldMesh, buildField(world, origin).vertices);
       refresh(gl, runwayMesh, buildRunways(world, origin).vertices);
       fieldOrigin = origin;
@@ -274,20 +318,20 @@ export function createScene(gl, worldSource) {
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(2.5, 2.5);
-    drawMesh(farMesh, 0, farLodDraw.fade0, farLodDraw.fade1);
+    drawMesh(farMesh, 0, farLodDraw.fade0, farLodDraw.fade1, farOrigin);
     gl.polygonOffset(1.2, 1.2);
-    drawMesh(midMesh, 0, midLodDraw.fade0, midLodDraw.fade1);
+    drawMesh(midMesh, 0, midLodDraw.fade0, midLodDraw.fade1, midOrigin);
     gl.disable(gl.POLYGON_OFFSET_FILL);
-    drawMesh(terrainMesh, 0, nearLodDraw.fade0, nearLodDraw.fade1);
+    drawMesh(terrainMesh, 0, nearLodDraw.fade0, nearLodDraw.fade1, nearOrigin);
     gl.disable(gl.BLEND);
-    drawMesh(fieldMesh, 4);
-    drawMesh(runwayMesh, 1);
+    drawMesh(fieldMesh, 4, 0, 0, fieldOrigin);
+    drawMesh(runwayMesh, 1, 0, 0, fieldOrigin);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
-    drawMesh(waterMesh, 2, WATER_RANGE.fade0, WATER_RANGE.fade1);
+    drawMesh(waterMesh, 2, WATER_RANGE.fade0, WATER_RANGE.fade1, waterOrigin);
     gl.depthMask(true);
-    drawMesh(treeMesh, 6, TREE_RANGE.fade0, TREE_RANGE.fade1);
+    drawMesh(treeMesh, 6, TREE_RANGE.fade0, TREE_RANGE.fade1, treeOrigin);
     gl.depthMask(false);
     drawMesh(shadowMesh, 5);
     gl.depthMask(true);

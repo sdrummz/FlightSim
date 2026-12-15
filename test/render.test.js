@@ -3,7 +3,7 @@ import test from 'node:test';
 import { trainer } from '../src/aircraft/trainer.js';
 import { parkedOnRunway } from '../src/game/spawn.js';
 import { fromAxisAngle, multiply } from '../src/math/quat.js';
-import { chaseTarget, cockpitTarget, pilotEye } from '../src/render/camera.js';
+import { chaseTarget, cockpitTarget, createChase, pilotEye, updateChase } from '../src/render/camera.js';
 import { TERRAIN_LODS, TREE_RANGE, WATER_RANGE } from '../src/render/scene.js';
 import { buildTerrain, runwayCorners, terrainColor, trainerPanels } from '../src/render/mesh.js';
 import { createOrigin, nedToRender, rebaseOrigin, relativeNed } from '../src/render/origin.js';
@@ -66,6 +66,18 @@ test('a banked airplane tilts the chase camera with it', () => {
   const banked = chaseTarget(state);
   assert.ok(Math.abs(level.up.y) < 0.05);
   assert.ok(Math.abs(banked.up.y) > 0.2, `banked up east ${banked.up.y}`);
+});
+
+test('a position jump carries the chase camera with the airplane', () => {
+  const state = parkedOnRunway(trainer, builtInWorld);
+  state.velocity = { x: 50, y: 0, z: 0 };
+  const chase = createChase();
+  updateChase(chase, state, 1 / 60, builtInWorld);
+  const gap = state.position.x - chase.position.x;
+  state.position = { ...state.position, x: state.position.x + 40 };
+  updateChase(chase, state, 1 / 60, builtInWorld);
+  const jumped = state.position.x - chase.position.x;
+  assert.ok(Math.abs(jumped - gap) < 1.5, `gap ${gap} jumped ${jumped}`);
 });
 
 test('the cockpit eye looks forward over the nose', () => {

@@ -88,6 +88,7 @@ uniform vec3 uEye;
 uniform vec2 uOriginEN;
 uniform float uFade0;
 uniform float uFade1;
+uniform vec3 uShift;
 out vec3 vNormal;
 out vec3 vColor;
 out vec3 vPos;
@@ -102,7 +103,7 @@ void main() {
   vNormal = aNormal;
   vColor = aColor;
   vUv = aUv;
-  vec3 pos = aPos;
+  vec3 pos = aPos + uShift;
   float cover = 1.0;
   if (uFade1 > uFade0 + 1.0) {
     vec2 world = vec2(pos.x + uOriginEN.x, uOriginEN.y - pos.z);
