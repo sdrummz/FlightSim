@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { pilotEye } from '../src/render/camera.js';
 import { aircraftPanels, terrainColor, treeSites } from '../src/render/mesh.js';
 import { trainer } from '../src/aircraft/trainer.js';
 import { complex } from '../src/aircraft/complex.js';
@@ -89,5 +90,12 @@ test('each airplane has a canopy in chase and a windshield, glare shield, and no
     assert.ok(cockpitMax > 2.4, `${aircraft.id} nose ${cockpitMax}`);
     assert.equal(frame, true, `${aircraft.id} frame`);
     assert.equal(glare, true, `${aircraft.id} glare`);
+    const seat = pilotEye(aircraft);
+    assert.equal(seat.y, 0, `${aircraft.id} centered`);
+    let firewall = false;
+    for (let i = 0; i < cockpit.length; i += 11) {
+      if (cockpit[i + 3] < -0.5 && cockpit[i] > seat.x + 0.5) firewall = true;
+    }
+    assert.equal(firewall, true, `${aircraft.id} firewall`);
   }
 });

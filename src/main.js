@@ -425,7 +425,7 @@ if (!gl) {
         observeFlight(session, session.flight.state, aircraft, forces, dt, command.detent / 10);
         if (session.phase === 'report') keyboard.controls.paused = true;
       },
-      ({ steps }) => {
+      ({ steps, frameDt }) => {
         const snapshot = {
           phase: session.phase,
           choices: { ...session.choices },
@@ -455,7 +455,7 @@ if (!gl) {
           session.navigation,
           session.wind,
         );
-        const drawn = scene.draw(session.flight.state, 1 / 60, steps, controls.camera, {
+        const drawn = scene.draw(session.flight.state, Math.min(Math.max(frameDt || 0, 0), 0.05), steps, controls.camera, {
           flaps: controls.flaps,
           gearDown: controls.gearDown,
         });

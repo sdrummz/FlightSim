@@ -42,11 +42,12 @@ export function chaseTarget(state) {
 // The trainer sits under a high wing, the complex in a bubble, the jet
 // farther forward over a long nose.
 const PILOT_EYES = {
-  // Aft of the glare shield, close enough to the high wing that its leading edge
-  // crosses the top of the windshield without filling the view.
-  trainer: { x: 0.32, y: -0.30, z: -0.38 },
-  complex: { x: 0.84, y: -0.22, z: -0.50 },
-  jet: { x: 1.78, y: -0.26, z: -0.60 },
+  // On the centerline, behind the middle of each windshield.
+  // The trainer sits under the high wing, the complex in the bubble,
+  // the jet farther forward over the long nose.
+  trainer: { x: 0.36, y: 0, z: -0.56 },
+  complex: { x: 0.48, y: 0, z: -0.50 },
+  jet: { x: 1.22, y: 0, z: -0.50 },
 };
 
 export const PILOT_EYE = PILOT_EYES.trainer;
@@ -78,11 +79,29 @@ export function cockpitTarget(state) {
 
 export function updateChase(chase, state, dt, world = null) {
   const target = chaseTarget(state);
-  if (!chase.position) {
+  if (!chase.position || !chase.anchor) {
     chase.position = target.position;
     chase.look = target.look;
+    chase.anchor = { ...state.position };
   } else {
-    const follow = 1 - Math.exp(-Math.max(dt, 0) * 3.4);
+    // Carry the camera with the airplane first. The spring then eases only
+    // the viewing offset, so a long frame cannot leave the camera behind
+    // and then catch up as a lunge.
+    const dx = state.position.x - chase.anchor.x;
+    const dy = state.position.y - chase.anchor.y;
+    const dz = state.position.z - chase.anchor.z;
+    chase.anchor = { ...state.position };
+    chase.position = {
+      x: chase.position.x + dx,
+      y: chase.position.y + dy,
+      z: chase.position.z + dz,
+    };
+    chase.look = {
+      x: chase.look.x + dx,
+      y: chase.look.y + dy,
+      z: chase.look.z + dz,
+    };
+    const follow = 1 - Math.exp(-Math.min(Math.max(dt, 0), 0.05) * 3.4);
     chase.position = lerp(chase.position, target.position, follow);
     chase.look = lerp(chase.look, target.look, follow);
   }

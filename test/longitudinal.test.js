@@ -9,6 +9,7 @@ import { step } from '../src/sim/integrate.js';
 import { pistonThrust } from '../src/sim/propulsion.js';
 import { createState } from '../src/sim/state.js';
 import { trim } from '../src/sim/trim.js';
+import { TRIM_STEP } from '../src/input/keyboard.js';
 
 const KNOT = 0.514444;
 
@@ -102,6 +103,20 @@ test('the trainer holds a trimmed cruise within about 5 percent', () => {
   assert.ok(maxSpeedError / trainer.cruiseSpeed < 0.05, `speed error ${maxSpeedError}`);
   assert.ok(maxPitchError < 1 * Math.PI / 180, `pitch drifted ${maxPitchError}`);
   assert.ok(Math.abs(altitudeOf(state.position) - trainer.cruiseAltitude) < 5);
+});
+
+test('one trim click stays near a level cruise', () => {
+  const trimmed = cruiseTrim();
+  const start = altitudeOf(trimmed.state.position);
+  const nudged = fly(trimmed.state, 8, {
+    aircraft: trainer,
+    elevator: trimmed.elevator + TRIM_STEP,
+    detent: trimmed.detent,
+    flaps: 'clean',
+    gearDown: true,
+  });
+  const climbed = altitudeOf(nudged.position) - start;
+  assert.ok(Math.abs(climbed) < 45, `trim step ${TRIM_STEP} climbed ${climbed}`);
 });
 
 test('idle from cruise descends', () => {
