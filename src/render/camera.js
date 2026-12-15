@@ -48,6 +48,7 @@ const PILOT_EYES = {
   trainer: { x: 0.36, y: 0, z: -0.56 },
   complex: { x: 0.48, y: 0, z: -0.50 },
   jet: { x: 1.22, y: 0, z: -0.50 },
+  fighter: { x: 1.35, y: 0, z: -0.42 },
 };
 
 export const PILOT_EYE = PILOT_EYES.trainer;

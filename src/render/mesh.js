@@ -1,9 +1,10 @@
 import { complex } from '../aircraft/complex.js';
+import { fighter } from '../aircraft/fighter.js';
 import { jet } from '../aircraft/jet.js';
 import { trainer } from '../aircraft/trainer.js';
 import { bodyToNed } from '../sim/frames.js';
 import { cityLayout, cityToNed, insideCity } from '../world/city.js';
-import { complexAirframePanels, jetAirframePanels, trainerAirframePanels } from './airframe.js';
+import { complexAirframePanels, fighterAirframePanels, jetAirframePanels, trainerAirframePanels } from './airframe.js';
 import { SUN_DIR } from './light.js';
 import { nedDirectionToRender, nedToRender } from './origin.js';
 
@@ -1108,7 +1109,12 @@ function jetPanels(view = 'chase', options = {}) {
   return jetAirframePanels(view, { ...options, aircraft: jet });
 }
 
+function fighterPanels(steps = 0, view = 'chase', options = {}) {
+  return fighterAirframePanels(steps, view, { ...options, aircraft: fighter });
+}
+
 export function aircraftPanels(aircraft, steps = 0, view = 'chase', options = {}) {
+  if (aircraft?.id === 'fighter') return fighterPanels(steps, view, options);
   if (aircraft?.id === 'jet') return jetPanels(view, options);
   if (aircraft?.id === 'complex') return complexPanels(steps, view, options);
   return trainerPanels(steps, view, options);

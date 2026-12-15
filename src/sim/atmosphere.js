@@ -22,6 +22,16 @@ function troposphere(altitude) {
 
 const tropopause = troposphere(TROPOPAUSE_M);
 
+// gamma = 1.4. The gas constant is the ISA sea-level value already used above.
+export function speedOfSound(temperature) {
+  const kelvin = Math.max(1, Number(temperature) || 0);
+  return Math.sqrt(1.4 * GAS_CONSTANT * kelvin);
+}
+
+export function machNumber(airspeed, temperature) {
+  return Math.max(0, airspeed) / speedOfSound(temperature);
+}
+
 export function atmosphere(altitudeMeters) {
   const altitude = Number.isFinite(altitudeMeters) ? altitudeMeters : 0;
   if (altitude <= TROPOPAUSE_M) return troposphere(altitude);

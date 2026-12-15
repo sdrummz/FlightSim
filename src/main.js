@@ -1,7 +1,7 @@
 import { airplaneById, airplanes } from './aircraft/catalog.js';
 import { createImpactAudio } from './audio/impact.js';
 import { createStallHorn } from './audio/stall.js';
-import { audioActive, createFlightAudio, jetRpm, pistonRpm } from './audio/synth.js';
+import { afterburnerOpen, audioActive, createFlightAudio, jetRpm, pistonRpm } from './audio/synth.js';
 import { advanceCrash, crashSentence } from './game/crash.js';
 import {
   CONTROL_LINES,
@@ -351,6 +351,7 @@ const airplaneLabels = {
   trainer: 'Trainer',
   complex: 'Complex single',
   jet: 'Light jet',
+  fighter: 'Fighter',
 };
 fillSelect(fields.aircraft, airplanes.map((aircraft) => ({
   value: aircraft.id,
@@ -544,6 +545,7 @@ if (!gl) {
           airspeed: forces.airspeed,
           rpm,
           engine: aircraft.engine,
+          burner: afterburnerOpen(throttle, aircraft.military),
         });
         horn.update(reading.stalled, !soundOn);
         showStatus(reading);

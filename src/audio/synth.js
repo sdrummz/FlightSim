@@ -56,6 +56,11 @@ export function engineGain(throttle, airspeed, active) {
   return Math.min(0.055, 0.01 + 0.028 * fraction + 0.012 * speed);
 }
 
+export function afterburnerOpen(throttle, military) {
+  if (military == null) return false;
+  return clamp01(throttle) > military;
+}
+
 export function windGain(airspeed, active) {
   if (!active) return 0;
   const speed = Math.max(0, airspeed);
@@ -203,12 +208,16 @@ export function createFlightAudio() {
       airspeed = 0,
       rpm = 700,
       engine: engineKind = 'piston',
+      burner = false,
     } = {}) {
-      const nextEngine = engineGain(throttle, airspeed, active);
+      const burning = Boolean(burner) && engineKind === 'jet';
+      const nextEngine = engineGain(throttle, airspeed, active) * (burning ? 1.45 : 1);
       const nextWind = windGain(airspeed, active);
       const piston = engineKind !== 'jet';
       const frequency = engineFrequency(rpm, piston ? 'piston' : 'jet');
-      const cutoff = piston ? pistonCutoff(throttle, rpm) : jetRushHz(throttle);
+      const cutoff = piston
+        ? pistonCutoff(throttle, rpm)
+        : jetRushHz(throttle) + (burning ? 700 : 0);
       const lopeAmount = piston ? pistonLope(throttle) : 0;
       last = {
         active: Boolean(active),

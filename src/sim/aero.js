@@ -1,4 +1,4 @@
-import { atmosphere } from './atmosphere.js';
+import { atmosphere, machNumber } from './atmosphere.js';
 import { bodyToNed, nedToBody, altitudeOf } from './frames.js';
 import { engineThrust, thrustFraction } from './propulsion.js';
 import { fidelityOf } from './fidelity.js';
@@ -68,6 +68,14 @@ function wingHeight(state, aircraft, world) {
   return altitude - terrain;
 }
 
+export function waveDragIncrement(aircraft, mach) {
+  const peak = aircraft?.waveDrag;
+  const crit = aircraft?.machCrit;
+  if (!peak || !crit || !(mach > crit)) return 0;
+  const x = Math.min(1.25, (mach - crit) / (aircraft.machBand ?? 0.14));
+  return peak * x * x;
+}
+
 export function dragCoefficient(
   aircraft,
   cl,
@@ -76,11 +84,13 @@ export function dragCoefficient(
   gearDown = true,
   inducedFactor = 1,
   speedbrake = false,
+  mach = 0,
 ) {
   const deltas = flapDeltas(aircraft, flaps);
   const gear = gearDown ? (aircraft.cdGear ?? 0) : 0;
   const boards = speedbrake && aircraft.speedbrake ? aircraft.speedbrake : 0;
   let cd = aircraft.cd0 + aircraft.inducedDrag * cl * cl * inducedFactor + deltas.cd + gear + boards;
+  cd += waveDragIncrement(aircraft, mach);
   const over = Math.abs(alpha) - aircraft.alphaStall;
   if (over > 0) {
     const rise = Math.min(1.5, over / STALL_FADE);
@@ -175,7 +185,8 @@ export function longitudinalForces(state, aircraft, inputs = {}, world = null) {
     ? { lift: 1, induced: 1, proximity: 0 }
     : groundEffectFactors(height, aircraft.wingSpan);
   const cl = liftCoefficient(aircraft, flow.alpha, elevator, qHat, flaps, fidelity) * effect.lift;
-  const cd = dragCoefficient(aircraft, cl, flow.alpha, flaps, gearDown, effect.induced, speedbrake);
+  const mach = machNumber(speed, air.temperature);
+  const cd = dragCoefficient(aircraft, cl, flow.alpha, flaps, gearDown, effect.induced, speedbrake, mach);
   const cm = pitchingCoefficient(aircraft, flow.alpha, elevator, qHat, flaps, fidelity);
   const lateral = lateralCoefficients(aircraft, flow.beta, aileron, rudder, pHat, rHat, fidelity);
   const qbar = 0.5 * air.density * speed * speed;

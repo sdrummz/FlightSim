@@ -985,6 +985,121 @@ function jetAirframe(view, options) {
   return list;
 }
 
+function addFighterCockpit(list) {
+  const gray = [0.62, 0.66, 0.6];
+  const intake = [0.07, 0.08, 0.09];
+  const screen = {
+    x0: 2.05, x1: 2.55, y: 0.42, glareY: 0.16,
+    zGlare: -0.18, zSill: -0.04, zBrow: -0.98, rake: 0.16, crown: 0.04,
+    gauges: 3, gaugeW: 0.055, gaugeD: 0.08, face: [0.05, 0.16, 0.12],
+  };
+  addScreen(list, screen);
+  addCoaming(list, screen, [0.15, 0.28, 0.46]);
+  addFuselage(list, [
+    { x: 2.75, ry: 0.32, rz: 0.26, cz: 0.04, color: gray },
+    { x: 3.7, ry: 0.22, rz: 0.2, cz: 0.05, color: gray },
+    { x: 4.7, ry: 0.1, rz: 0.1, cz: 0.04, color: gray },
+    { x: 5.55, ry: 0.03, rz: 0.035, cz: 0.03, color: intake },
+  ], gray, 16, null, 'both');
+}
+
+function fighterAirframe(steps, view, options) {
+  const list = [];
+  const gray = [0.62, 0.66, 0.6];
+  const wing = [0.34, 0.38, 0.36];
+  const blue = [0.15, 0.24, 0.42];
+  const flapRad = flapRadians(options.flaps);
+  addWing(list, {
+    rootY: 0.55,
+    tipY: 4.55,
+    rootLe: 0.55,
+    tipLe: -1.85,
+    rootChord: 2.7,
+    tipChord: 0.72,
+    rootThick: 0.14,
+    tipThick: 0.04,
+    rootZ: 0.16,
+    tipZ: 0.28,
+    color: wing,
+    flapColor: shade(wing, 0.78),
+    aileron: shade(wing, 0.88),
+    flapRad,
+  });
+  addFin(list, {
+    zRoot: -0.05,
+    zTip: -2.05,
+    rootLe: -4.15,
+    tipLe: -4.85,
+    rootChord: 1.7,
+    tipChord: 0.85,
+    rootThick: 0.08,
+    tipThick: 0.035,
+    color: blue,
+    rudder: shade(blue, 0.75),
+  });
+  addWing(list, {
+    rootY: 0.08,
+    tipY: 1.85,
+    rootLe: -4.05,
+    tipLe: -4.55,
+    rootChord: 1.15,
+    tipChord: 0.42,
+    rootThick: 0.06,
+    tipThick: 0.025,
+    rootZ: -0.02,
+    tipZ: 0.02,
+    color: gray,
+    flapColor: shade(gray, 0.82),
+    aileron: shade(gray, 0.82),
+    flapRad: 0,
+  });
+  addOrb(list, { x: -2.05, y: 4.5, z: 0.22 }, 0.06, [0.15, 0.82, 0.25], 4);
+  addOrb(list, { x: -2.05, y: -4.5, z: 0.22 }, 0.06, [0.9, 0.1, 0.08], 4);
+  if (view !== 'cockpit') {
+    addOrb(list, { x: 0.4, y: 1.15, z: 0.02 }, 0.045, [0.98, 0.94, 0.82], 4);
+    addOrb(list, { x: 0.4, y: -1.15, z: 0.02 }, 0.045, [0.98, 0.94, 0.82], 4);
+  }
+  if (view === 'cockpit') {
+    addFighterCockpit(list);
+    return list;
+  }
+
+  const metal = [0.58, 0.62, 0.58];
+  const intake = [0.07, 0.08, 0.09];
+  const hot = [0.22, 0.16, 0.12];
+  addFuselage(list, [
+    { x: -5.15, ry: 0.16, rz: 0.16, cz: 0.02 },
+    { x: -4.2, ry: 0.42, rz: 0.38, cz: 0.02 },
+    { x: -2.6, ry: 0.58, rz: 0.52, cz: 0.0 },
+    { x: -0.8, ry: 0.62, rz: 0.55, cz: -0.02 },
+    { x: 0.9, ry: 0.55, rz: 0.48, cz: 0.0 },
+    { x: 2.3, ry: 0.38, rz: 0.32, cz: 0.04 },
+    { x: 3.6, ry: 0.22, rz: 0.2, cz: 0.05 },
+    { x: 4.7, ry: 0.1, rz: 0.1, cz: 0.04 },
+    { x: 5.55, ry: 0.025, rz: 0.03, cz: 0.03 },
+  ], gray, 20, blue);
+  addCanopy(list, [
+    { x: 0.85, ry: 0.22, rz: 0.08, cz: -0.52 },
+    { x: 1.45, ry: 0.36, rz: 0.32, cz: -0.62 },
+    { x: 2.05, ry: 0.28, rz: 0.22, cz: -0.48 },
+    { x: 2.45, ry: 0.1, rz: 0.08, cz: -0.28 },
+  ], GLASS, 8);
+  addOrb(list, { x: 1.15, y: 0, z: -0.95 }, 0.07, [0.95, 0.14, 0.1], 6);
+  for (const side of [1, -1]) {
+    addOffsetFuselage(list, [
+      { x: 0.15, ry: 0.22, rz: 0.16, cz: 0.18, color: intake, mat: 2 },
+      { x: -0.35, ry: 0.28, rz: 0.2, cz: 0.16, color: metal, mat: 2 },
+      { x: -1.15, ry: 0.2, rz: 0.14, cz: 0.14, color: metal, mat: 2 },
+    ], metal, 10, side * 0.72);
+  }
+  addOffsetFuselage(list, [
+    { x: -4.15, ry: 0.22, rz: 0.22, cz: 0.02, color: hot, mat: 2 },
+    { x: -4.85, ry: 0.16, rz: 0.16, cz: 0.02, color: intake, mat: 2 },
+  ], hot, 12, 0);
+  addGear(list, options.aircraft, options.gearDown !== false);
+  return list;
+}
+
 export function trainerAirframePanels(steps = 0, view = 'chase', options = {}) {
   return trainerAirframe(steps, view, options);
 }
@@ -995,4 +1110,8 @@ export function complexAirframePanels(steps = 0, view = 'chase', options = {}) {
 
 export function jetAirframePanels(view = 'chase', options = {}) {
   return jetAirframe(view, options);
+}
+
+export function fighterAirframePanels(steps = 0, view = 'chase', options = {}) {
+  return fighterAirframe(steps, view, options);
 }
