@@ -2,6 +2,7 @@ import { complex } from '../aircraft/complex.js';
 import { jet } from '../aircraft/jet.js';
 import { trainer } from '../aircraft/trainer.js';
 import { bodyToNed } from '../sim/frames.js';
+import { cityLayout, cityToNed, insideCity } from '../world/city.js';
 import { complexAirframePanels, jetAirframePanels, trainerAirframePanels } from './airframe.js';
 import { SUN_DIR } from './light.js';
 import { nedDirectionToRender, nedToRender } from './origin.js';
@@ -273,6 +274,7 @@ export function treeSites(world, center, half = 2400, step = 88) {
           + (cellHash(ix, iy + 19 + oy) - 0.5) * step * 0.22;
         const ground = world.height(x, y);
         if (ground < 2 || ground > 125 || onRunway(world, x, y)) continue;
+        if (insideCity(world.city, x, y, 20)) continue;
         const dNorth = (world.height(x + 24, y) - world.height(x - 24, y)) / 48;
         const dEast = (world.height(x, y + 24) - world.height(x, y - 24)) / 48;
         if (Math.hypot(dNorth, dEast) > 0.34) continue;
@@ -901,6 +903,141 @@ function addGrass(verts, runway, world, origin) {
     const tall = 0.28 + cellHash(i, 6) * 0.55;
     addTuft(verts, p, cellHash(i, 8) * Math.PI, tall, [0.16, 0.34 + 0.12 * h, 0.11]);
   }
+}
+
+function levelPoint(north, east, altitude, origin) {
+  return nedToRender({ x: north, y: east, z: -altitude }, origin);
+}
+
+function addOrientedQuad(verts, points, color, outward) {
+  let normal = faceNormal(points[0].p, points[1].p, points[2].p);
+  let order = [0, 1, 2, 0, 2, 3];
+  if (outward && normal.x * outward.x + normal.y * outward.y + normal.z * outward.z < 0) {
+    normal = { x: -normal.x, y: -normal.y, z: -normal.z };
+    order = [0, 2, 1, 0, 3, 2];
+  }
+  for (const index of order) pushVertex(verts, points[index].p, normal, color, points[index].uv);
+}
+
+function addLevelQuad(verts, origin, nedCorners, altitude, color, uvFor) {
+  const points = nedCorners.map(([north, east], index) => ({
+    p: levelPoint(north, east, altitude, origin),
+    uv: uvFor(index),
+  }));
+  addOrientedQuad(verts, points, color, { x: 0, y: 1, z: 0 });
+}
+
+function addCityBox(verts, origin, city, box, ground, wallColor, roofColor) {
+  const x0 = box.lx;
+  const x1 = box.lx + box.w;
+  const y0 = box.ly;
+  const y1 = box.ly + box.d;
+  const corner = (lx, ly) => cityToNed(city, lx, ly);
+  const c00 = corner(x0, y0);
+  const c10 = corner(x1, y0);
+  const c11 = corner(x1, y1);
+  const c01 = corner(x0, y1);
+  const at = (ned, up) => levelPoint(ned.x, ned.y, ground + up, origin);
+  const mid = at(cityToNed(city, x0 + box.w / 2, y0 + box.d / 2), box.h / 2);
+  const uv = (along) => [1 + along * 0.49, 0];
+  const wall = (a, b, c, d) => {
+    const center = {
+      x: (a.x + b.x + c.x) / 4,
+      y: (a.y + b.y + c.y) / 4,
+      z: (a.z + b.z + c.z) / 4,
+    };
+    addOrientedQuad(verts, [
+      { p: a, uv: uv(0) },
+      { p: b, uv: uv(1) },
+      { p: c, uv: uv(1) },
+      { p: d, uv: uv(0) },
+    ], wallColor, {
+      x: center.x - mid.x,
+      y: center.y - mid.y,
+      z: center.z - mid.z,
+    });
+  };
+  wall(at(c00, 0), at(c10, 0), at(c10, box.h), at(c00, box.h));
+  wall(at(c10, 0), at(c11, 0), at(c11, box.h), at(c10, box.h));
+  wall(at(c11, 0), at(c01, 0), at(c01, box.h), at(c11, box.h));
+  wall(at(c01, 0), at(c00, 0), at(c00, box.h), at(c01, box.h));
+  addOrientedQuad(verts, [
+    { p: at(c00, box.h), uv: [2, 0] },
+    { p: at(c10, box.h), uv: [2, 0] },
+    { p: at(c11, box.h), uv: [2, 0] },
+    { p: at(c01, box.h), uv: [2, 0] },
+  ], roofColor, { x: 0, y: 1, z: 0 });
+}
+
+export function buildCity(world, origin) {
+  const city = world.city;
+  const verts = [];
+  if (!city) {
+    const hidden = { x: 0, y: -10000, z: 0 };
+    addTriangle(verts, hidden, hidden, hidden, [0, 0, 0]);
+    return { vertices: new Float32Array(verts) };
+  }
+  const layout = cityLayout(city);
+  const groundAt = (lx, ly) => {
+    const ned = cityToNed(city, lx, ly);
+    return world.height(ned.x, ned.y);
+  };
+  for (const road of layout.roads) {
+    const ground = groundAt(road.lx + road.w / 2, road.ly + road.d / 2) + (road.across ? 0.42 : 0.35);
+    const corners = [
+      cityToNed(city, road.lx, road.ly),
+      cityToNed(city, road.lx + road.w, road.ly),
+      cityToNed(city, road.lx + road.w, road.ly + road.d),
+      cityToNed(city, road.lx, road.ly + road.d),
+    ];
+    const along = road.across ? road.d : road.w;
+    addLevelQuad(
+      verts,
+      origin,
+      corners.map((corner) => [corner.x, corner.y]),
+      ground,
+      [0.16, 0.16, 0.17],
+      (index) => {
+        const across = index === 1 || index === 2 ? 0.49 : 0.0;
+        const distance = index === 2 || index === 3 ? along : 0;
+        return [across, distance];
+      },
+    );
+  }
+  for (const park of layout.parks) {
+    const ground = groundAt(park.lx + park.w / 2, park.ly + park.d / 2) + 0.2;
+    const corners = [
+      cityToNed(city, park.lx, park.ly),
+      cityToNed(city, park.lx + park.w, park.ly),
+      cityToNed(city, park.lx + park.w, park.ly + park.d),
+      cityToNed(city, park.lx, park.ly + park.d),
+    ];
+    addLevelQuad(
+      verts,
+      origin,
+      corners.map((corner) => [corner.x, corner.y]),
+      ground,
+      [0.22, 0.40, 0.18],
+      () => [4, 0],
+    );
+  }
+  for (const building of layout.buildings) {
+    const ground = groundAt(building.lx + building.w / 2, building.ly + building.d / 2);
+    const podium = building.crown ? building.h * 0.72 : building.h;
+    addCityBox(verts, origin, city, { ...building, h: podium }, ground, building.wall, building.roof);
+    if (building.crown) {
+      const insetX = building.w * 0.18;
+      const insetY = building.d * 0.18;
+      addCityBox(verts, origin, city, {
+        lx: building.lx + insetX,
+        ly: building.ly + insetY,
+        w: building.w - insetX * 2,
+        d: building.d - insetY * 2,
+        h: building.h - podium,
+      }, ground + podium, building.wall, building.roof);
+    }
+  }
+  return { vertices: new Float32Array(verts) };
 }
 
 // Shoulders, a ramp, a hangar, and a windsock, so a runway start is a field.

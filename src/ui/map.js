@@ -39,6 +39,7 @@ function axisPads(span, side, lowWet, highWet) {
 
 export function mapBounds(airports, position, padding = 0.16, world = null) {
   const points = collectPoints(airports, position);
+  if (world?.city) points.push({ x: world.city.x, y: world.city.y });
   let minX = Infinity;
   let maxX = -Infinity;
   let minY = Infinity;
@@ -244,6 +245,23 @@ export function createMap() {
         ctx.strokeText(airport.name, placed.spot.x, placed.spot.y);
         ctx.fillStyle = here ? '#f2c14e' : '#f4f7fb';
         ctx.fillText(airport.name, placed.spot.x, placed.spot.y);
+      }
+
+      if (world.city) {
+        const mark = project(bounds, world.city.x, world.city.y, size);
+        ctx.fillStyle = 'rgba(72, 58, 48, 0.95)';
+        ctx.fillRect(mark.x - 5, mark.y - 4, 10, 8);
+        ctx.strokeStyle = 'rgba(244, 247, 251, 0.7)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(mark.x - 5, mark.y - 4, 10, 8);
+        const width = ctx.measureText(world.city.name).width;
+        const placed = labelSpot(labels, width, mark.x, mark.y, size);
+        labels.push(placed.box);
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(16, 24, 32, 0.8)';
+        ctx.strokeText(world.city.name, placed.spot.x, placed.spot.y);
+        ctx.fillStyle = '#f4f7fb';
+        ctx.fillText(world.city.name, placed.spot.x, placed.spot.y);
       }
 
       const self = project(bounds, position.x, position.y, size);

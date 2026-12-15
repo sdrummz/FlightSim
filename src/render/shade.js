@@ -37,7 +37,7 @@ float noise(vec2 p) {
 float fbm(vec2 p) {
   float value = 0.0;
   float weight = 0.55;
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < 3; i++) {
     value += weight * noise(p);
     p = p * 2.05 + vec2(1.7, 9.2);
     weight *= 0.5;
@@ -48,10 +48,13 @@ void main() {
   vec3 dir = normalize(uForward + uRight * vNdc.x * uAspect * uTan + uUp * vNdc.y * uTan);
   vec3 sunDir = normalize(uSun);
   float alt = clamp(uAltitude / 4500.0, 0.0, 1.0);
-  vec3 horizon = mix(vec3(0.73, 0.80, 0.88), vec3(0.46, 0.64, 0.84), alt);
-  vec3 zenith = mix(vec3(0.12, 0.32, 0.70), vec3(0.03, 0.11, 0.34), alt);
-  float skyT = pow(clamp(dir.y, 0.0, 1.0), 0.52);
+  vec3 horizon = mix(vec3(0.78, 0.72, 0.64), vec3(0.50, 0.66, 0.84), alt);
+  vec3 zenith = mix(vec3(0.16, 0.36, 0.72), vec3(0.04, 0.12, 0.36), alt);
+  float skyT = pow(clamp(dir.y, 0.0, 1.0), 0.48);
   vec3 color = mix(horizon, zenith, skyT);
+  float sunFlat = max(dot(normalize(dir.xz), normalize(sunDir.xz)), 0.0);
+  float band = exp(-abs(dir.y - 0.03) * 14.0) * pow(sunFlat, 1.4);
+  color += vec3(0.42, 0.22, 0.08) * band * (1.0 - alt);
   float facing = max(dot(dir, sunDir), 0.0);
   color += vec3(1.0, 0.68, 0.38) * pow(facing, 5.0) * 0.32 * (1.0 - skyT * 0.55);
   color += vec3(1.0, 0.95, 0.84) * pow(facing, 220.0);
@@ -66,6 +69,7 @@ void main() {
     base = mix(base, vec3(1.0, 0.96, 0.88), deck * facing * 0.45);
     float fade = smoothstep(0.015, 0.16, dir.y);
     color = mix(color, base, clamp(clouds, 0.0, 0.93) * fade);
+    color += vec3(1.0, 0.86, 0.62) * clouds * pow(facing, 1.6) * fade * 0.18;
     float high = fbm(p * 0.95 + vec2(5.0, 2.0));
     float cirrus = smoothstep(0.60, 0.84, high) * 0.42;
     color = mix(color, vec3(0.97, 0.96, 0.93), cirrus * fade * (1.0 - clouds));
@@ -152,7 +156,7 @@ float noise(vec2 p) {
 float fbm(vec2 p) {
   float value = 0.0;
   float weight = 0.5;
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < 3; i++) {
     value += weight * noise(p);
     p = p * 2.03 + vec2(1.7, 9.2);
     weight *= 0.5;
@@ -300,8 +304,39 @@ void main() {
     float spec = pow(max(dot(refl, sunDir), 0.0), 140.0);
     vec3 color = mix(water, sky, fres * 0.72);
     color += spec * vec3(1.0, 0.95, 0.82);
+    color += pow(max(dot(refl, sunDir), 0.0), 28.0) * vec3(1.0, 0.90, 0.68) * 0.28;
     float alpha = mix(0.68, 0.96, max(fres, foam * 0.55)) * vCoverage;
     fragColor = vec4(mix(color, haze, fog), alpha);
+    return;
+  }
+
+  if (uMode == 7) {
+    float kind = floor(vUv.x + 0.001);
+    vec3 albedo = vColor;
+    vec3 n = normalize(vNormal);
+    float ndl = dot(n, sunDir);
+    float sun = clamp(ndl, 0.0, 1.0);
+    float hemi = clamp(n.y * 0.5 + 0.5, 0.0, 1.0);
+    vec3 ambient = mix(vec3(0.24, 0.19, 0.14), vec3(0.38, 0.48, 0.62), hemi);
+    if (kind < 0.5) {
+      float across = fract(vUv.x) / 0.49;
+      float edge = smoothstep(0.62, 0.86, abs(across - 0.5) * 2.0);
+      albedo = mix(albedo, vec3(0.50, 0.47, 0.42), edge);
+      float dash = step(0.55, fract(vUv.y * 0.045));
+      float center = smoothstep(0.12, 0.0, abs(across - 0.5));
+      albedo = mix(albedo, vec3(0.78, 0.74, 0.62), center * dash);
+    } else if (kind < 1.5) {
+      float along = fract(vUv.x) / 0.49;
+      float story = fract(vPos.y * 0.42);
+      float bay = fract(along * 6.5);
+      float pane = step(0.16, story) * step(story, 0.78) * step(0.18, bay) * step(bay, 0.78);
+      float glow = step(0.74, hash(floor(vec2(along * 6.5, floor(vPos.y * 0.42) + vColor.r * 19.0))));
+      vec3 glass = mix(albedo * 0.32, vec3(1.0, 0.78, 0.42), glow * (0.35 + 0.65 * (1.0 - sun)));
+      albedo = mix(albedo, glass, pane);
+    }
+    vec3 lit = albedo * (ambient * 0.7 + vec3(1.0, 0.90, 0.74) * sun * 1.05);
+    if (kind > 1.5 && kind < 2.5) lit *= 0.92;
+    fragColor = vec4(mix(lit, haze, fog), 1.0);
     return;
   }
 
@@ -315,6 +350,7 @@ void main() {
     float meadow = smoothstep(0.015, 0.07, greenness) * smoothstep(0.12, 0.02, 1.0 - n.y);
     float woods = smoothstep(0.42, 0.74, fbm(world * 0.0048 + vec2(8.0, 3.0)));
     albedo *= 0.72 + 0.48 * macro;
+    albedo *= mix(vec3(1.0), vec3(1.08, 0.96, 0.82), meadow * clamp(macro - 0.35, 0.0, 1.0));
     albedo *= mix(1.0, 0.62, woods * meadow);
     vec2 warp = vec2(noise(world * 0.0016), noise(world * 0.0016 + vec2(5.0, 1.0)));
     vec2 field = world * 0.0044 + (warp - 0.5) * 2.8;
@@ -322,7 +358,7 @@ void main() {
     float plot = noise(floor(field * 0.5) + 2.0);
     albedo = mix(albedo, albedo * vec3(0.78 + 0.36 * plot, 1.02, 0.8), meadow * 0.55);
     albedo = mix(albedo, albedo * vec3(0.7, 0.8, 0.62), hedgerow * meadow * 0.22);
-    float cloud = smoothstep(0.40, 0.78, fbm(world * 0.00025 + vec2(uTime * 0.0012, 0.4)));
+    float cloud = smoothstep(0.42, 0.75, noise(world * 0.00018 + vec2(uTime * 0.0012, 0.4)));
     albedo *= mix(1.0, 0.86, cloud * meadow);
     float e = 3.2;
     float scale = 0.11;
@@ -382,6 +418,7 @@ void main() {
   float soft = mix(sun, wrap, (uMode == 0 || uMode == 4 || uMode == 6) ? 0.55 : (uMode == 3 ? 0.28 : 0.08));
   vec3 lit = albedo * (ambient * 0.58 + vec3(1.0, 0.90, 0.74) * soft * 1.18);
   if (uMode == 4 || uMode == 6) lit *= 0.76 + 0.24 * hemi;
+  if (uMode == 6) lit *= mix(0.84, 1.14, smoothstep(0.2, 0.92, n.y));
   // The cockpit looks at undersides the chase camera rarely shows. A ground bounce
   // keeps those faces in their paint instead of dropping to black.
   if (uMode == 3) lit += albedo * vec3(0.22, 0.18, 0.15) * (1.0 - hemi);
@@ -418,6 +455,15 @@ void main() {
   } else if (uMode == 1) {
     vec3 halfVec = normalize(sunDir + viewDir);
     lit += pow(max(dot(n, halfVec), 0.0), 18.0) * vec3(0.7, 0.68, 0.62) * 0.045;
+    float len = max(vColor.r, 1.0);
+    float halfW = max(vColor.g * 0.5, uHalfWidth);
+    float edgeLamp = step(halfW - 1.45, abs(vUv.x)) * step(abs(vUv.x), halfW - 0.35);
+    float lampOn = step(0.82, fract(vUv.y / 28.0));
+    if (edgeLamp * lampOn > 0.5) lit = vec3(0.98, 0.93, 0.75);
+    float bar = step(0.42, fract((vUv.x + halfW) / 3.4));
+    float nearL = step(4.0, vUv.y) * step(vUv.y, 12.0);
+    float farL = step(len - 12.0, vUv.y) * step(vUv.y, len - 4.0);
+    if (max(nearL, farL) * bar * step(abs(vUv.x), halfW - 1.8) > 0.5) lit = vec3(0.32, 0.90, 0.46);
   }
 
   float coverage = (uMode == 0 || uMode == 6) ? vCoverage : 1.0;

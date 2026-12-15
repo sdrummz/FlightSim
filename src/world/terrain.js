@@ -1,4 +1,5 @@
 import { east, harbor, mesa, north } from './airports.js';
+import { harborCity } from './city.js';
 
 // Terrain height is a pure function of north and east, in meters.
 // Hills, one mountain, and a western sea are blended flat inside each
@@ -56,6 +57,7 @@ export function createBuiltInWorld() {
     name: 'Built-in world',
     seed: 'built-in',
     airports,
+    city: harborCity(),
     wind: { x: 0, y: 0, z: 0 },
     height(x, y) {
       return terrainHeight(x, y, airports);

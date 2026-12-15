@@ -571,6 +571,50 @@ function addRail(list, a, b, radius, color) {
   addCylinder(list, a, b, radius, 6, color, 2);
 }
 
+function addBox(list, min, max, color, mat = 0) {
+  const x0 = Math.min(min.x, max.x);
+  const x1 = Math.max(min.x, max.x);
+  const y0 = Math.min(min.y, max.y);
+  const y1 = Math.max(min.y, max.y);
+  const zDown = Math.max(min.z, max.z);
+  const zUp = Math.min(min.z, max.z);
+  const uv = [mat, 0];
+  const p = (x, y, z) => ({ x, y, z });
+  const face = (a, b, c, d, n) => quad(list, a, b, c, d, n, n, n, n, color, uv);
+  face(p(x1, y0, zDown), p(x1, y0, zUp), p(x1, y1, zUp), p(x1, y1, zDown), { x: 1, y: 0, z: 0 });
+  face(p(x0, y1, zDown), p(x0, y1, zUp), p(x0, y0, zUp), p(x0, y0, zDown), { x: -1, y: 0, z: 0 });
+  face(p(x0, y1, zDown), p(x1, y1, zDown), p(x1, y1, zUp), p(x0, y1, zUp), { x: 0, y: 1, z: 0 });
+  face(p(x0, y0, zUp), p(x1, y0, zUp), p(x1, y0, zDown), p(x0, y0, zDown), { x: 0, y: -1, z: 0 });
+  face(p(x0, y0, zUp), p(x0, y1, zUp), p(x1, y1, zUp), p(x1, y0, zUp), { x: 0, y: 0, z: -1 });
+  face(p(x0, y1, zDown), p(x0, y0, zDown), p(x1, y0, zDown), p(x1, y1, zDown), { x: 0, y: 0, z: 1 });
+}
+
+// Gauges sit on the glare shield, below the forward view. The accent is the
+// airplane's own color so the three cockpits do not share one panel.
+function addCoaming(list, spec, accent) {
+  addBox(
+    list,
+    { x: spec.x1 - 0.04, y: -spec.y * 0.92, z: spec.zGlare },
+    { x: spec.x1 + 0.02, y: spec.y * 0.92, z: spec.zGlare - 0.045 },
+    accent,
+    2,
+  );
+  const count = spec.gauges;
+  const span = spec.glareY * 1.7;
+  const face = spec.face;
+  for (let i = 0; i < count; i += 1) {
+    const y = -span / 2 + (i + 0.5) * (span / count);
+    const w = spec.gaugeW;
+    addBox(
+      list,
+      { x: spec.x0 + 0.04, y: y - w, z: spec.zGlare + 0.012 },
+      { x: spec.x0 + 0.04 + spec.gaugeD, y: y + w, z: spec.zGlare - 0.02 },
+      face,
+      0,
+    );
+  }
+}
+
 // Windshield framing sits forward of the pilot. Posts that sweep back to the
 // seat fill the view, so every rail stays ahead of the eye.
 function addScreen(list, spec) {
@@ -595,10 +639,13 @@ function addScreen(list, spec) {
 function addTrainerCockpit(list) {
   const cowl = [0.8, 0.76, 0.64];
   const intake = [0.1, 0.11, 0.12];
-  addScreen(list, {
+  const trainerScreen = {
     x0: 1.02, x1: 1.28, y: 0.58, glareY: 0.24,
     zGlare: -0.22, zSill: -0.05, zBrow: -0.98, rake: 0.04, crown: 0.06,
-  });
+    gauges: 5, gaugeW: 0.045, gaugeD: 0.07, face: [0.05, 0.16, 0.12],
+  };
+  addScreen(list, trainerScreen);
+  addCoaming(list, trainerScreen, [0.16, 0.34, 0.62]);
   addFuselage(list, [
     { x: 1.42, ry: 0.4, rz: 0.32, cz: 0.08, color: cowl },
     { x: 2.2, ry: 0.38, rz: 0.38, cz: 0.1, color: cowl },
@@ -611,10 +658,13 @@ function addTrainerCockpit(list) {
 function addComplexCockpit(list) {
   const white = [0.94, 0.95, 0.93];
   const intake = [0.12, 0.13, 0.12];
-  addScreen(list, {
+  const complexScreen = {
     x0: 1.2, x1: 1.52, y: 0.52, glareY: 0.22,
     zGlare: -0.2, zSill: -0.02, zBrow: -1.06, rake: 0.02, crown: 0.12,
-  });
+    gauges: 4, gaugeW: 0.05, gaugeD: 0.08, face: [0.04, 0.18, 0.1],
+  };
+  addScreen(list, complexScreen);
+  addCoaming(list, complexScreen, [0.13, 0.40, 0.22]);
   addFuselage(list, [
     { x: 1.68, ry: 0.36, rz: 0.3, cz: 0.06, color: white },
     { x: 2.4, ry: 0.32, rz: 0.3, cz: 0.08, color: white },
@@ -627,10 +677,13 @@ function addComplexCockpit(list) {
 function addJetCockpit(list) {
   const gray = [0.74, 0.77, 0.82];
   const intake = [0.08, 0.09, 0.11];
-  addScreen(list, {
+  const jetScreen = {
     x0: 1.95, x1: 2.4, y: 0.5, glareY: 0.2,
     zGlare: -0.22, zSill: -0.08, zBrow: -0.88, rake: 0.22, crown: 0.02,
-  });
+    gauges: 3, gaugeW: 0.07, gaugeD: 0.1, face: [0.08, 0.2, 0.26],
+  };
+  addScreen(list, jetScreen);
+  addCoaming(list, jetScreen, [0.86, 0.40, 0.12]);
   addFuselage(list, [
     { x: 2.7, ry: 0.4, rz: 0.32, cz: 0.08, color: gray },
     { x: 3.6, ry: 0.28, rz: 0.28, cz: 0.07, color: gray },
@@ -693,6 +746,10 @@ function trainerAirframe(steps, view, options) {
   addStrut(list, { x: 0.15, y: -2.15, z: -0.5 }, { x: -0.05, y: -0.38, z: 0.5 }, strut);
   addOrb(list, { x: 0.2, y: 5.48, z: -0.8 }, 0.06, [0.15, 0.82, 0.25], 4);
   addOrb(list, { x: 0.2, y: -5.48, z: -0.8 }, 0.06, [0.9, 0.1, 0.08], 4);
+  if (view !== 'cockpit') {
+    addOrb(list, { x: 0.78, y: 1.35, z: -0.52 }, 0.045, [0.98, 0.94, 0.82], 4);
+    addOrb(list, { x: 0.78, y: -1.35, z: -0.52 }, 0.045, [0.98, 0.94, 0.82], 4);
+  }
   if (view === 'cockpit') {
     addTrainerCockpit(list);
     return list;
@@ -775,6 +832,10 @@ function complexAirframe(steps, view, options) {
   });
   addOrb(list, { x: 0.0, y: 5.55, z: 0.02 }, 0.06, [0.15, 0.82, 0.25], 4);
   addOrb(list, { x: 0.0, y: -5.55, z: 0.02 }, 0.06, [0.9, 0.1, 0.08], 4);
+  if (view !== 'cockpit') {
+    addOrb(list, { x: 0.55, y: 1.5, z: 0.12 }, 0.045, [0.98, 0.94, 0.82], 4);
+    addOrb(list, { x: 0.55, y: -1.5, z: 0.12 }, 0.045, [0.98, 0.94, 0.82], 4);
+  }
   if (view === 'cockpit') {
     addComplexCockpit(list);
     return list;
@@ -874,6 +935,10 @@ function jetAirframe(view, options) {
   }
   addOrb(list, { x: -1.05, y: 6.72, z: -0.15 }, 0.07, [0.15, 0.82, 0.25], 4);
   addOrb(list, { x: -1.05, y: -6.72, z: -0.15 }, 0.07, [0.9, 0.1, 0.08], 4);
+  if (view !== 'cockpit') {
+    addOrb(list, { x: 1.15, y: 1.7, z: 0.05 }, 0.05, [0.98, 0.94, 0.82], 4);
+    addOrb(list, { x: 1.15, y: -1.7, z: 0.05 }, 0.05, [0.98, 0.94, 0.82], 4);
+  }
   if (view === 'cockpit') {
     addJetCockpit(list);
     return list;
