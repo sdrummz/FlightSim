@@ -59,7 +59,7 @@ test('a seeded world has one shore and a high point, and the fields stay dry', (
   }
 });
 
-test('each airplane has a canopy above the wing and the nose stays out of the cockpit', () => {
+test('each airplane has a canopy in chase and a windshield, glare shield, and nose in the cockpit', () => {
   for (const aircraft of [trainer, complex, jet]) {
     const chase = aircraftPanels(aircraft, 0, 'chase');
     const cockpit = aircraftPanels(aircraft, 0, 'cockpit');
@@ -67,14 +67,27 @@ test('each airplane has a canopy above the wing and the nose stays out of the co
     let chaseMax = -Infinity;
     let cockpitMax = -Infinity;
     let canopy = false;
+    let frame = false;
+    let glare = false;
     for (let i = 0; i < chase.length; i += 11) {
       chaseMax = Math.max(chaseMax, chase[i]);
       const glass = chase[i + 2] < -0.7 && chase[i + 6] < 0.2 && chase[i + 8] > chase[i + 6];
       if (glass) canopy = true;
     }
-    for (let i = 0; i < cockpit.length; i += 11) cockpitMax = Math.max(cockpitMax, cockpit[i]);
+    for (let i = 0; i < cockpit.length; i += 11) {
+      const x = cockpit[i];
+      const z = cockpit[i + 2];
+      const r = cockpit[i + 6];
+      const g = cockpit[i + 7];
+      const b = cockpit[i + 8];
+      cockpitMax = Math.max(cockpitMax, x);
+      if (z < -0.85 && r > 0.09 && r < 0.14 && b > r) frame = true;
+      if (z > -0.45 && z < -0.02 && r < 0.085 && g < 0.085 && b < 0.09) glare = true;
+    }
     assert.equal(canopy, true, aircraft.id);
     assert.ok(chaseMax > 3, aircraft.id);
-    assert.ok(cockpitMax < 1.2, `${aircraft.id} ${cockpitMax}`);
+    assert.ok(cockpitMax > 2.4, `${aircraft.id} nose ${cockpitMax}`);
+    assert.equal(frame, true, `${aircraft.id} frame`);
+    assert.equal(glare, true, `${aircraft.id} glare`);
   }
 });

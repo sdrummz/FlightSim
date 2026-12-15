@@ -90,47 +90,139 @@ export function terrainColor(height, slope, x = 0, y = 0) {
   return [r, g, b];
 }
 
-export function buildTerrain(world, center, origin, half = 4200, step = 50) {
-  const startX = Math.round(center.x / step) * step - half;
-  const startY = Math.round(center.y / step) * step - half;
-  const count = Math.round((half * 2) / step);
-  const verts = [];
-  const indices = [];
-  const rows = count + 1;
+// Snap every LOD onto one lattice so a fine step that divides the next
+// step shares that grid. The edge can then morph onto the coarser surface.
+function latticeBounds(center, half, step) {
+  const startX = Math.floor((center.x - half) / step) * step;
+  const startY = Math.floor((center.y - half) / step) * step;
+  const endX = Math.ceil((center.x + half) / step) * step;
+  const endY = Math.ceil((center.y + half) / step) * step;
+  return {
+    startX,
+    startY,
+    countX: Math.round((endX - startX) / step),
+    countY: Math.round((endY - startY) / step),
+  };
+}
 
-  for (let i = 0; i <= count; i += 1) {
-    for (let j = 0; j <= count; j += 1) {
+function coarseSampler(world, x0, y0, x1, y1, step) {
+  const ix0 = Math.floor(x0 / step) - 1;
+  const iy0 = Math.floor(y0 / step) - 1;
+  const ix1 = Math.floor(x1 / step) + 2;
+  const iy1 = Math.floor(y1 / step) + 2;
+  const width = iy1 - iy0 + 1;
+  const grid = new Float64Array((ix1 - ix0 + 1) * width);
+  for (let ix = ix0; ix <= ix1; ix += 1) {
+    for (let iy = iy0; iy <= iy1; iy += 1) {
+      grid[(ix - ix0) * width + (iy - iy0)] = world.height(ix * step, iy * step);
+    }
+  }
+  return (x, y) => {
+    const gx = Math.floor(x / step);
+    const gy = Math.floor(y / step);
+    const tx = x / step - gx;
+    const ty = y / step - gy;
+    const at = (ix, iy) => grid[(ix - ix0) * width + (iy - iy0)];
+    const h00 = at(gx, gy);
+    const h10 = at(gx + 1, gy);
+    const h01 = at(gx, gy + 1);
+    const h11 = at(gx + 1, gy + 1);
+    const south = h00 + (h10 - h00) * tx;
+    const north = h01 + (h11 - h01) * tx;
+    return south + (north - south) * ty;
+  };
+}
+
+// `lod.morphStep` is the next mesh's spacing. uv.y stores how far this
+// vertex must rise to meet that grid; the shader applies it as the camera
+// distance enters the crossfade, so the block edge is not a crack.
+export function buildTerrain(world, center, origin, half = 4200, step = 50, lod = {}) {
+  const { startX, startY, countX, countY } = latticeBounds(center, half, step);
+  const cols = countY + 1;
+  const heights = new Float64Array((countX + 1) * cols);
+  for (let i = 0; i <= countX; i += 1) {
+    for (let j = 0; j <= countY; j += 1) {
+      heights[i * cols + j] = world.height(startX + i * step, startY + j * step);
+    }
+  }
+  const morphStep = lod.morphStep || 0;
+  const fade0 = lod.fade0 ?? half + step;
+  const margin = lod.margin ?? 0;
+  const coarse = morphStep > 0
+    ? coarseSampler(world, startX, startY, startX + countX * step, startY + countY * step, morphStep)
+    : null;
+  const sample = (i, j) => heights[
+    Math.max(0, Math.min(countX, i)) * cols + Math.max(0, Math.min(countY, j))
+  ];
+  const vertices = new Float32Array((countX + 1) * cols * 11);
+  const indices = new Uint32Array(countX * countY * 6);
+  let v = 0;
+  let n = 0;
+
+  for (let i = 0; i <= countX; i += 1) {
+    for (let j = 0; j <= countY; j += 1) {
       const x = startX + i * step;
       const y = startY + j * step;
-      const height = world.height(x, y);
-      const dNorth = (world.height(x + step, y) - world.height(x - step, y)) / (2 * step);
-      const dEast = (world.height(x, y + step) - world.height(x, y - step)) / (2 * step);
+      const height = heights[i * cols + j];
+      const dNorth = i === 0 || i === countX
+        ? (sample(i === 0 ? 1 : countX, j) - sample(i === 0 ? 0 : countX - 1, j)) / step
+        : (sample(i + 1, j) - sample(i - 1, j)) / (2 * step);
+      const dEast = j === 0 || j === countY
+        ? (sample(i, j === 0 ? 1 : countY) - sample(i, j === 0 ? 0 : countY - 1)) / step
+        : (sample(i, j + 1) - sample(i, j - 1)) / (2 * step);
       const slope = Math.hypot(dNorth, dEast);
-      const normal = { x: -dEast, y: 1, z: dNorth };
-      const len = Math.hypot(normal.x, normal.y, normal.z) || 1;
-      normal.x /= len;
-      normal.y /= len;
-      normal.z /= len;
+      let nx = -dEast;
+      let ny = 1;
+      let nz = dNorth;
+      const len = Math.hypot(nx, ny, nz) || 1;
+      nx /= len;
+      ny /= len;
+      nz /= len;
       const position = nedToRender({ x, y, z: -height }, origin);
       const color = terrainColor(height, slope, x, y);
-      pushVertex(verts, position, normal, color);
+      let delta = 0;
+      if (coarse) {
+        const reach = Math.max(Math.abs(x - center.x), Math.abs(y - center.y));
+        if (reach > fade0 - margin) delta = coarse(x, y) - height;
+      }
+      vertices[v] = position.x;
+      vertices[v + 1] = position.y;
+      vertices[v + 2] = position.z;
+      vertices[v + 3] = nx;
+      vertices[v + 4] = ny;
+      vertices[v + 5] = nz;
+      vertices[v + 6] = color[0];
+      vertices[v + 7] = color[1];
+      vertices[v + 8] = color[2];
+      vertices[v + 9] = 0;
+      vertices[v + 10] = delta;
+      v += 11;
     }
   }
 
-  for (let i = 0; i < count; i += 1) {
-    for (let j = 0; j < count; j += 1) {
-      const a = i * rows + j;
+  for (let i = 0; i < countX; i += 1) {
+    for (let j = 0; j < countY; j += 1) {
+      const a = i * cols + j;
       const b = a + 1;
-      const c = a + rows;
+      const c = a + cols;
       const d = c + 1;
-      indices.push(a, c, b, b, c, d);
+      indices[n] = a;
+      indices[n + 1] = c;
+      indices[n + 2] = b;
+      indices[n + 3] = b;
+      indices[n + 4] = c;
+      indices[n + 5] = d;
+      n += 6;
     }
   }
 
   return {
-    vertices: new Float32Array(verts),
-    indices: new Uint32Array(indices),
-    center: { x: startX + half, y: startY + half },
+    vertices,
+    indices,
+    center: {
+      x: startX + Math.floor(countX / 2) * step,
+      y: startY + Math.floor(countY / 2) * step,
+    },
     origin: { ...origin },
   };
 }
@@ -149,15 +241,15 @@ function onRunway(world, x, y) {
       const dy = y - runway.threshold.y;
       const along = dx * Math.cos(heading) + dy * Math.sin(heading);
       const across = -dx * Math.sin(heading) + dy * Math.cos(heading);
-      const side = runway.width / 2 + 40;
-      if (along > -80 && along < runway.length + 80 && Math.abs(across) < side) return true;
+      const side = runway.width / 2 + 78;
+      if (along > -120 && along < runway.length + 120 && Math.abs(across) < side) return true;
     }
   }
   return false;
 }
 
-// Scattered trees on gentle ground, off the pavement and out of the water.
-export function treeSites(world, center, half = 1800, step = 70) {
+// Forest clumps plant a second tree in the cell. Open ground stays almost bare.
+export function treeSites(world, center, half = 2400, step = 88) {
   const startX = Math.round(center.x / step) * step - half;
   const startY = Math.round(center.y / step) * step - half;
   const count = Math.round((half * 2) / step);
@@ -166,23 +258,32 @@ export function treeSites(world, center, half = 1800, step = 70) {
     for (let j = 0; j <= count; j += 1) {
       const ix = Math.round((startX + i * step) / step);
       const iy = Math.round((startY + j * step) / step);
-      const forest = cellHash(Math.round(ix / 5), Math.round(iy / 5) + 3);
-      const gate = forest > 0.58 ? 0.72 : forest > 0.34 ? 0.4 : 0.16;
-      if (cellHash(ix, iy) > gate) continue;
-      const x = startX + i * step + (cellHash(ix + 19, iy) - 0.5) * step * 0.65;
-      const y = startY + j * step + (cellHash(ix, iy + 19) - 0.5) * step * 0.65;
-      const ground = world.height(x, y);
-      if (ground < 2 || onRunway(world, x, y)) continue;
-      const dNorth = (world.height(x + 24, y) - world.height(x - 24, y)) / 48;
-      const dEast = (world.height(x, y + 24) - world.height(x, y - 24)) / 48;
-      if (Math.hypot(dNorth, dEast) > 0.32) continue;
-      sites.push({
-        x,
-        y,
-        ground,
-        scale: 0.7 + cellHash(ix + 3, iy + 7) * 1.15,
-        tint: cellHash(ix + 5, iy + 11),
-      });
+      const clump = cellHash(Math.round(ix / 5), Math.round(iy / 5) + 3);
+      const spots = clump > 0.58 ? [[0, 0], [1, 0]] : [[0, 0]];
+      for (const [ox, oy] of spots) {
+        const packed = ox === 0;
+        let gate = 0.035;
+        if (clump > 0.62) gate = packed ? 0.92 : 0.7;
+        else if (clump > 0.48) gate = packed ? 0.28 : 0;
+        else if (clump > 0.36) gate = packed ? 0.1 : 0;
+        if (gate <= 0 || cellHash(ix + ox * 29, iy + oy * 17) > gate) continue;
+        const x = startX + i * step + (ox - 0.5) * step * 0.48
+          + (cellHash(ix + 19 + ox, iy) - 0.5) * step * 0.22;
+        const y = startY + j * step + (oy - 0.5) * step * 0.48
+          + (cellHash(ix, iy + 19 + oy) - 0.5) * step * 0.22;
+        const ground = world.height(x, y);
+        if (ground < 2 || ground > 125 || onRunway(world, x, y)) continue;
+        const dNorth = (world.height(x + 24, y) - world.height(x - 24, y)) / 48;
+        const dEast = (world.height(x, y + 24) - world.height(x, y - 24)) / 48;
+        if (Math.hypot(dNorth, dEast) > 0.34) continue;
+        sites.push({
+          x,
+          y,
+          ground,
+          scale: 0.75 + cellHash(ix + ox + 3, iy + oy + 7) * 1.05,
+          tint: cellHash(ix + ox * 5 + 5, iy + oy * 11),
+        });
+      }
     }
   }
   return sites;
@@ -306,7 +407,7 @@ function addSmoothCone(verts, tip, radius, height, sides, color) {
   }
 }
 
-function addCrown(verts, center, rx, ry, rz, color, lats = 4, lons = 6) {
+function addCrown(verts, center, rx, ry, rz, color, lats = 4, lons = 6, wobble = 0) {
   const rows = [];
   for (let i = 0; i <= lats; i += 1) {
     const phi = (i / lats) * Math.PI;
@@ -317,12 +418,15 @@ function addCrown(verts, center, rx, ry, rz, color, lats = 4, lons = 6) {
       const theta = (j / lons) * Math.PI * 2;
       const nx = Math.cos(theta) * sr;
       const nz = Math.sin(theta) * sr;
+      const lump = wobble === 0
+        ? 1
+        : 0.78 + 0.22 * cellHash(i * 13 + j * 3 + wobble, j * 9 + i + wobble * 5);
       const shade = 0.62 + 0.38 * (sy * 0.5 + 0.5);
       row.push({
         p: {
-          x: center.x + nx * rx,
-          y: center.y + sy * ry,
-          z: center.z + nz * rz,
+          x: center.x + nx * rx * lump,
+          y: center.y + sy * ry * (0.92 + 0.08 * lump),
+          z: center.z + nz * rz * lump,
         },
         n: { x: nx / rx, y: sy / ry, z: nz / rz },
         color: scaleColor(color, shade),
@@ -395,76 +499,71 @@ function addMast(verts, base, height, radiusBottom, radiusTop, sides, color) {
   }
 }
 
-function addTree(verts, origin, site, dist = 0) {
+function addTree(verts, origin, site, dist = 0, lod = 'mid') {
   const base = nedToRender({ x: site.x, y: site.y, z: -(site.ground + 0.02) }, origin);
-  const scale = 1.15 + site.scale * 0.72;
-  const trunk = [0.36, 0.24, 0.14];
-  const lean = (site.tint - 0.5) * 1.1;
-  const pine = site.ground > 70 || site.tint > 0.9;
-  if (dist > 1200) {
-    const trunkH = 1.4 * scale;
-    addMast(verts, base, trunkH, 0.14 * scale, 0.05 * scale, 4, trunk);
-    const leaf = pine ? [0.1, 0.32, 0.14] : [0.17, 0.42, 0.16];
-    addCrown(verts, {
+  const scale = 1.05 + site.scale * 0.7;
+  const trunk = [0.34, 0.22, 0.13];
+  const lean = (site.tint - 0.5) * 0.9;
+  const pine = site.ground > 58 || site.tint > 0.88;
+  const leaf = pine
+    ? [0.08, 0.28, 0.13]
+    : (site.tint > 0.55 ? [0.20, 0.46, 0.15] : [0.12, 0.36, 0.12]);
+  const upper = scaleColor(leaf, pine ? 1.18 : 1.08);
+  const seed = 3 + Math.round(site.tint * 80) + Math.round(site.scale * 20);
+  if (lod === 'far') {
+    const height = (pine ? 6.4 : 4.8) * scale;
+    addSmoothCone(verts, {
       x: base.x,
-      y: base.y + trunkH + (pine ? 2.4 : 1.35) * scale,
+      y: base.y + height,
       z: base.z,
-    }, (pine ? 1.7 : 2.5) * scale, (pine ? 2.8 : 1.45) * scale, (pine ? 1.7 : 2.2) * scale, leaf, 3, 5);
+    }, (pine ? 1.55 : 2.15) * scale, height, pine ? 5 : 6, leaf);
     return;
   }
-  addDisc(verts, { x: base.x, y: base.y + 0.08, z: base.z }, (pine ? 2.4 : 3.1) * scale, [0.05, 0.07, 0.04]);
+  const trunkH = (pine ? 2.15 : 1.55) * scale;
+  addMast(verts, base, trunkH, (lod === 'near' ? 0.2 : 0.14) * scale, 0.06 * scale, lod === 'near' ? 7 : 5, trunk);
   if (pine) {
-    const trunkH = 2.2 * scale;
-    addMast(verts, base, trunkH, 0.18 * scale, 0.07 * scale, 6, trunk);
-    const leaf = [0.08, 0.28, 0.13];
-    const upper = [0.16, 0.40, 0.17];
+    const sides = lod === 'near' ? 9 : 6;
     addSmoothCone(verts, {
-      x: base.x, y: base.y + trunkH + 3.4 * scale, z: base.z,
-    }, 2.15 * scale, 4.0 * scale, 9, leaf);
+      x: base.x, y: base.y + trunkH + 3.5 * scale, z: base.z,
+    }, 2.05 * scale, 4.1 * scale, sides, leaf);
     addSmoothCone(verts, {
-      x: base.x + lean * 0.15, y: base.y + trunkH + 5.6 * scale, z: base.z,
-    }, 1.45 * scale, 3.2 * scale, 8, upper);
+      x: base.x + lean * 0.12, y: base.y + trunkH + 5.7 * scale, z: base.z,
+    }, 1.4 * scale, 3.15 * scale, Math.max(6, sides - 1), upper);
     addSmoothCone(verts, {
-      x: base.x, y: base.y + trunkH + 7.4 * scale, z: base.z,
-    }, 0.72 * scale, 2.2 * scale, 7, upper);
+      x: base.x, y: base.y + trunkH + 7.5 * scale, z: base.z,
+    }, 0.68 * scale, 2.15 * scale, Math.max(5, sides - 2), upper);
     return;
   }
-  const poplar = site.tint > 0.22 && site.tint < 0.38;
-  const trunkH = (poplar ? 3.1 : 1.7) * scale;
-  addMast(verts, base, trunkH, 0.26 * scale, 0.1 * scale, 7, trunk);
-  const leaf = site.tint > 0.5 ? [0.22, 0.48, 0.16] : [0.14, 0.38, 0.13];
   const crown = {
-    x: base.x + lean * 0.45,
-    y: base.y + trunkH + (poplar ? 2.2 : 1.55) * scale,
-    z: base.z + lean * 0.25,
+    x: base.x + lean * 0.35,
+    y: base.y + trunkH + 1.65 * scale,
+    z: base.z + lean * 0.2,
   };
-  if (poplar) {
-    addCrown(verts, crown, 0.9 * scale, 2.6 * scale, 0.9 * scale, leaf);
+  if (lod === 'near') {
+    addCrown(verts, crown, 2.65 * scale, 1.6 * scale, 2.4 * scale, leaf, 5, 9, seed);
     addCrown(verts, {
-      x: crown.x,
-      y: crown.y + 1.8 * scale,
-      z: crown.z,
-    }, 0.55 * scale, 1.5 * scale, 0.55 * scale, scaleColor(leaf, 1.08));
+      x: crown.x + 0.95 * scale,
+      y: crown.y + 0.4 * scale,
+      z: crown.z - 0.5 * scale,
+    }, 1.55 * scale, 1.15 * scale, 1.4 * scale, upper, 4, 7, seed + 11);
     return;
   }
-  addCrown(verts, crown, 3.3 * scale, 1.85 * scale, 2.9 * scale, leaf);
-  addCrown(verts, {
-    x: crown.x + 1.15 * scale,
-    y: crown.y + 0.7 * scale,
-    z: crown.z - 0.7 * scale,
-  }, 2.0 * scale, 1.45 * scale, 1.8 * scale, scaleColor(leaf, 1.1));
-  addCrown(verts, {
-    x: crown.x - 0.8 * scale,
-    y: crown.y + 0.35 * scale,
-    z: crown.z + 0.85 * scale,
-  }, 1.6 * scale, 1.2 * scale, 1.45 * scale, scaleColor(leaf, 0.86));
+  addCrown(verts, crown, 2.45 * scale, 1.5 * scale, 2.2 * scale, leaf, 3, 7, seed);
 }
 
-export function buildTrees(world, center, origin, half = 1800, step = 96) {
+export function buildTrees(world, center, origin, half = 2400, step = 88) {
   const verts = [];
   const sites = treeSites(world, center, half, step);
+  for (const site of sites) site.dist = Math.hypot(site.x - center.x, site.y - center.y);
+  sites.sort((a, b) => a.dist - b.dist);
+  let soft = 0;
   for (const site of sites) {
-    addTree(verts, origin, site, Math.hypot(site.x - center.x, site.y - center.y));
+    let lod = 'far';
+    if (site.dist < 520 && soft < 100) {
+      lod = 'near';
+      soft += 1;
+    } else if (site.dist < 1250) lod = 'mid';
+    addTree(verts, origin, site, site.dist, lod);
   }
   return { vertices: new Float32Array(verts), count: sites.length };
 }
@@ -493,6 +592,58 @@ function addStrip(verts, runway, world, origin, along0, along1, across0, across1
   addQuad(verts, a, b, c, d, color);
 }
 
+// A closed gable roof: eaves past the walls, a skin so the edge is not a
+// slit, and end triangles so the peak is not an open hole.
+function addPitchedRoof(verts, p, depth, width, wall, peak, roofColor, wallColor) {
+  const eave = 0.46;
+  const skin = 0.16;
+  const d0 = -depth - eave;
+  const d1 = depth + eave;
+  const w0 = -width - eave;
+  const w1 = width + eave;
+  const slope = (across0, up0, across1, up1, color, flip) => {
+    const a = p(d0, across0, up0);
+    const b = p(d1, across0, up0);
+    const c = p(d1, across1, up1);
+    const d = p(d0, across1, up1);
+    if (flip) addQuad(verts, a, d, c, b, color);
+    else addQuad(verts, a, b, c, d, color);
+  };
+  slope(w0, wall, 0, peak, roofColor, false);
+  slope(w0, wall - skin, 0, peak - skin, roofColor, true);
+  slope(0, peak, w1, wall, roofColor, false);
+  slope(0, peak - skin, w1, wall - skin, roofColor, true);
+  addQuad(verts, p(d0, w0, wall), p(d1, w0, wall), p(d1, w0, wall - skin), p(d0, w0, wall - skin), roofColor);
+  addQuad(verts, p(d1, w1, wall), p(d0, w1, wall), p(d0, w1, wall - skin), p(d1, w1, wall - skin), roofColor);
+  const rake = (da, across0, up0, across1, up1) => {
+    addQuad(verts,
+      p(da, across0, up0),
+      p(da, across1, up1),
+      p(da, across1, up1 - skin),
+      p(da, across0, up0 - skin),
+      roofColor);
+  };
+  rake(d0, w0, wall, 0, peak);
+  rake(d0, 0, peak, w1, wall);
+  rake(d1, w1, wall, 0, peak);
+  rake(d1, 0, peak, w0, wall);
+  for (const da of [-depth, depth]) {
+    addTriangle(verts, p(da, -width, wall - 0.05), p(da, width, wall - 0.05), p(da, 0, peak + 0.04), wallColor);
+  }
+  addQuad(verts,
+    p(d0, -0.24, peak + 0.06),
+    p(d1, -0.24, peak + 0.06),
+    p(d1, 0.24, peak + 0.06),
+    p(d0, 0.24, peak + 0.06),
+    roofColor);
+  addQuad(verts,
+    p(d0, 0.24, peak - skin),
+    p(d1, 0.24, peak - skin),
+    p(d1, -0.24, peak - skin),
+    p(d0, -0.24, peak - skin),
+    roofColor);
+}
+
 function addBuilding(verts, runway, world, origin, spec) {
   const { dir, right } = runwayBasis(runway);
   const north = runway.threshold.x + dir.x * spec.along + right.x * spec.across;
@@ -511,16 +662,13 @@ function addBuilding(verts, runway, world, origin, spec) {
   const e01 = p(-depth, width, wall);
   const e10 = p(depth, -width, wall);
   const e11 = p(depth, width, wall);
-  const ridge0 = p(-depth, 0, peak);
-  const ridge1 = p(depth, 0, peak);
   const wallColor = spec.wallColor;
   const roofColor = spec.roofColor;
   addQuad(verts, s00, s10, e10, e00, wallColor);
   addQuad(verts, s11, s01, e01, e11, wallColor);
   addQuad(verts, s01, s00, e00, e01, wallColor);
   addQuad(verts, s10, s11, e11, e10, wallColor);
-  addQuad(verts, e00, e10, ridge1, ridge0, roofColor);
-  addQuad(verts, e11, e01, ridge0, ridge1, roofColor);
+  addPitchedRoof(verts, p, depth, width, wall, peak, roofColor, wallColor);
   const inner = spec.across > 0 ? -width : width;
   const doorOut = spec.across > 0 ? -0.08 : 0.08;
   const d0 = p(-depth * 0.35, inner + doorOut, 0.05);
@@ -603,21 +751,51 @@ function addHangar(verts, runway, world, origin, spec) {
   const width = spec.width / 2;
   const wall = spec.wall;
   const rise = spec.rise;
-  const segs = 10;
+  const segs = 14;
+  const skin = 0.18;
+  const overhang = 0.32;
   const p = (da, dc, up) => fieldPoint(runway, spec.along + da, spec.across + dc, floor + up, origin);
+  const arch = [];
+  for (let i = 0; i <= segs; i += 1) {
+    const t = i / segs;
+    arch.push({
+      c: -width + 2 * width * t,
+      h: wall + Math.sin(Math.PI * t) * rise,
+    });
+  }
   for (let i = 0; i < segs; i += 1) {
-    const t0 = i / segs;
-    const t1 = (i + 1) / segs;
-    const c0 = -width + 2 * width * t0;
-    const c1 = -width + 2 * width * t1;
-    const h0 = wall + Math.sin(Math.PI * t0) * rise;
-    const h1 = wall + Math.sin(Math.PI * t1) * rise;
-    const shade = 0.72 + 0.28 * Math.sin(Math.PI * (t0 + t1) * 0.5);
-    addQuad(verts, p(-depth, c0, h0), p(depth, c0, h0), p(depth, c1, h1), p(-depth, c1, h1), [
+    const a = arch[i];
+    const b = arch[i + 1];
+    const shade = 0.72 + 0.28 * Math.sin(Math.PI * (i + 0.5) / segs);
+    const tint = [
       spec.roofColor[0] * shade,
       spec.roofColor[1] * shade,
       spec.roofColor[2] * shade,
-    ]);
+    ];
+    const span0 = -depth - overhang;
+    const span1 = depth + overhang;
+    addQuad(verts, p(span0, a.c, a.h + skin), p(span1, a.c, a.h + skin), p(span1, b.c, b.h + skin), p(span0, b.c, b.h + skin), tint);
+    addQuad(verts, p(span0, b.c, b.h), p(span1, b.c, b.h), p(span1, a.c, a.h), p(span0, a.c, a.h), tint);
+    addQuad(verts, p(span0, a.c, a.h + skin), p(span0, a.c, a.h), p(span1, a.c, a.h), p(span1, a.c, a.h + skin), tint);
+  }
+  const last = arch[arch.length - 1];
+  addQuad(verts,
+    p(-depth - overhang, last.c, last.h + skin),
+    p(-depth - overhang, last.c, last.h),
+    p(depth + overhang, last.c, last.h),
+    p(depth + overhang, last.c, last.h + skin),
+    spec.roofColor);
+  for (const da of [-depth - overhang, depth + overhang]) {
+    for (let i = 0; i < segs; i += 1) {
+      const a = arch[i];
+      const b = arch[i + 1];
+      addQuad(verts,
+        p(da, a.c, a.h),
+        p(da, b.c, b.h),
+        p(da, b.c, b.h + skin),
+        p(da, a.c, a.h + skin),
+        spec.roofColor);
+    }
   }
   addQuad(verts, p(-depth, -width, 0), p(depth, -width, 0), p(depth, -width, wall), p(-depth, -width, wall), spec.wallColor);
   addQuad(verts, p(depth, width, 0), p(-depth, width, 0), p(-depth, width, wall), p(depth, width, wall), spec.wallColor);
@@ -629,14 +807,12 @@ function addHangar(verts, runway, world, origin, spec) {
     const d = p(da, end > 0 ? -width : width, wall);
     addQuad(verts, a, b, c, d, spec.wallColor);
     for (let i = 0; i < segs; i += 1) {
-      const t0 = i / segs;
-      const t1 = (i + 1) / segs;
-      const c0 = -width + 2 * width * t0;
-      const c1 = -width + 2 * width * t1;
-      const h0 = wall + Math.sin(Math.PI * t0) * rise;
-      const h1 = wall + Math.sin(Math.PI * t1) * rise;
-      if (end > 0) addTriangle(verts, p(da, 0, wall), p(da, c1, h1), p(da, c0, h0), spec.wallColor);
-      else addTriangle(verts, p(da, 0, wall), p(da, c0, h0), p(da, c1, h1), spec.wallColor);
+      const left = arch[i];
+      const right = arch[i + 1];
+      const h0 = left.h + 0.04;
+      const h1 = right.h + 0.04;
+      if (end > 0) addTriangle(verts, p(da, 0, wall - 0.02), p(da, right.c, h1), p(da, left.c, h0), spec.wallColor);
+      else addTriangle(verts, p(da, 0, wall - 0.02), p(da, left.c, h0), p(da, right.c, h1), spec.wallColor);
     }
   }
   const proud = spec.across > 0 ? -width - 0.08 : width + 0.08;
@@ -677,6 +853,7 @@ function placeBox(verts, runway, floor, spec) {
   addQuad(verts, s01, s00, e00, e01, color);
   addQuad(verts, s10, s11, e11, e10, color);
   addQuad(verts, e00, e10, e11, e01, spec.roof || color);
+  addQuad(verts, s00, s01, s11, s10, spec.floor || spec.roof || color);
 }
 
 function addTower(verts, runway, world, origin, spec) {
@@ -688,15 +865,15 @@ function addTower(verts, runway, world, origin, spec) {
   const glass = [0.28, 0.42, 0.52];
   const roof = [0.32, 0.34, 0.36];
   placeBox(verts, runway, floor, {
-    along: spec.along, across: spec.across, origin, depth: 3.2, width: 3.2, base: 0, top: 8.2, color: concrete, roof: concrete,
+    along: spec.along, across: spec.across, origin, depth: 3.2, width: 3.2, base: 0, top: 8.36, color: concrete, roof: concrete,
   });
   placeBox(verts, runway, floor, {
-    along: spec.along, across: spec.across, origin, depth: 3.8, width: 3.8, base: 8.2, top: 10.6, color: glass, roof: glass,
+    along: spec.along, across: spec.across, origin, depth: 3.8, width: 3.8, base: 8.16, top: 10.72, color: glass, roof: glass, floor: glass,
   });
   placeBox(verts, runway, floor, {
-    along: spec.along, across: spec.across, origin, depth: 4.6, width: 4.6, base: 10.6, top: 11.15, color: roof, roof: roof,
+    along: spec.along, across: spec.across, origin, depth: 4.6, width: 4.6, base: 10.52, top: 11.22, color: roof, roof: roof, floor: roof,
   });
-  const base = fieldPoint(runway, spec.along, spec.across, floor + 11.15, origin);
+  const base = fieldPoint(runway, spec.along, spec.across, floor + 11.22, origin);
   addMast(verts, base, 2.4, 0.06, 0.03, 5, [0.75, 0.76, 0.78]);
 }
 
@@ -739,6 +916,9 @@ export function buildField(world, origin) {
     for (const runway of airport.runways ?? []) {
       const half = runway.width / 2;
       const side = half + 26;
+      const overrun = [0.52, 0.51, 0.48];
+      addStrip(verts, runway, world, origin, -36, -1, -half, half, 0.045, overrun);
+      addStrip(verts, runway, world, origin, runway.length + 1, runway.length + 42, -half, half, 0.045, overrun);
       addStrip(verts, runway, world, origin, -40, runway.length + 40, -(half + 36), -(half + 14), 0.02, mow);
       addStrip(verts, runway, world, origin, -40, runway.length + 40, half + 14, half + 36, 0.02, mow);
       addStrip(verts, runway, world, origin, -30, runway.length + 30, -(half + 14), -(half - 0.5), 0.035, gravel);

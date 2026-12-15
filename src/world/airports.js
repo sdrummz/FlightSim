@@ -30,7 +30,7 @@ export const north = {
   id: 'north',
   name: 'North Field',
   elevation: 20,
-  position: { x: 8 * NM, y: 0 },
+  position: { x: 6.4 * NM, y: 0 },
   padInner: 1400,
   padOuter: 2000,
   runways: [
@@ -41,12 +41,12 @@ export const north = {
       length: 1200,
       width: 30,
       surface: 'asphalt',
-      threshold: { x: 8 * NM - 600, y: 0 },
+      threshold: { x: 6.4 * NM - 600, y: 0 },
     },
   ],
 };
 
-const eastPosition = { x: 0, y: 6 * NM };
+const eastPosition = { x: 0, y: 4.8 * NM };
 const eastHeading = 90 * Math.PI / 180;
 
 export const east = {
@@ -72,7 +72,7 @@ export const east = {
   ],
 };
 
-const mesaPosition = { x: -12 * NM, y: 4 * NM };
+const mesaPosition = { x: -8.6 * NM, y: 2.8 * NM };
 const mesaHeading = 220 * Math.PI / 180;
 const mesaLength = 2400;
 

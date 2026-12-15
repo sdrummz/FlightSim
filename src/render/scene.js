@@ -6,6 +6,18 @@ import { buildAircraft, buildField, buildRunways, buildShadow, buildTerrain, bui
 import { createOrigin, nedDirectionToRender, nedToRender, rebaseOrigin } from './origin.js';
 import { SCENE_FRAG, SCENE_VERT, SKY_FRAG, SKY_VERT } from './shade.js';
 
+// Each finer mesh fades out before its own edge, and the camera recenters
+// inside that margin, so the square boundary stays off screen. morphStep is
+// the next lattice, which the fine step divides.
+export const TERRAIN_LODS = [
+  { name: 'near', half: 3600, step: 24, fade0: 2200, fade1: 3100, drift: 360, morphStep: 72 },
+  { name: 'mid', half: 10500, step: 72, fade0: 5600, fade1: 9200, drift: 1000, morphStep: 216 },
+  { name: 'far', half: 36000, step: 216, fade0: 19000, fade1: 32000, drift: 3000, morphStep: 0 },
+];
+
+export const TREE_RANGE = { half: 2500, step: 88, fade0: 1450, fade1: 1950, drift: 420 };
+export const WATER_RANGE = { half: 11000, step: 120, fade0: 6400, fade1: 9800, drift: 800 };
+
 function compile(gl, type, source) {
   const shader = gl.createShader(type);
   gl.shaderSource(shader, source);
@@ -101,8 +113,10 @@ export function createScene(gl, worldSource) {
   let worldId = '';
   let clock = 0;
 
-  function drawMesh(mesh, mode) {
+  function drawMesh(mesh, mode, fade0 = 0, fade1 = 0) {
     gl.uniform1i(gl.getUniformLocation(scene, 'uMode'), mode);
+    gl.uniform1f(gl.getUniformLocation(scene, 'uFade0'), fade0);
+    gl.uniform1f(gl.getUniformLocation(scene, 'uFade1'), fade1);
     gl.bindVertexArray(mesh.vao);
     if (mesh.indexed) gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_INT, 0);
     else gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
@@ -141,28 +155,41 @@ export function createScene(gl, worldSource) {
     const drift = (center) => (center
       ? Math.hypot(state.position.x - center.x, state.position.y - center.y)
       : Infinity);
-    if (drift(nearCenter) > 260) {
-      const near = buildTerrain(world, state.position, origin, 1600, 24);
+    const [nearLod, midLod, farLod] = TERRAIN_LODS;
+    if (drift(nearCenter) > nearLod.drift) {
+      const near = buildTerrain(world, state.position, origin, nearLod.half, nearLod.step, {
+        fade0: nearLod.fade0,
+        morphStep: nearLod.morphStep,
+        margin: nearLod.drift,
+      });
       refresh(gl, terrainMesh, near.vertices, near.indices);
       nearCenter = near.center;
     }
-    if (drift(midCenter) > 900) {
-      const mid = buildTerrain(world, state.position, origin, 5200, 64);
+    if (drift(midCenter) > midLod.drift) {
+      const mid = buildTerrain(world, state.position, origin, midLod.half, midLod.step, {
+        fade0: midLod.fade0,
+        morphStep: midLod.morphStep,
+        margin: midLod.drift,
+      });
       refresh(gl, midMesh, mid.vertices, mid.indices);
       midCenter = mid.center;
     }
-    if (drift(farCenter) > 2200) {
-      const far = buildTerrain(world, state.position, origin, 18000, 170);
+    if (drift(farCenter) > farLod.drift) {
+      const far = buildTerrain(world, state.position, origin, farLod.half, farLod.step, {
+        fade0: farLod.fade0,
+        morphStep: farLod.morphStep,
+        margin: farLod.drift,
+      });
       refresh(gl, farMesh, far.vertices, far.indices);
       farCenter = far.center;
     }
-    if (drift(treeCenter) > 640) {
-      const trees = buildTrees(world, state.position, origin);
+    if (drift(treeCenter) > TREE_RANGE.drift) {
+      const trees = buildTrees(world, state.position, origin, TREE_RANGE.half, TREE_RANGE.step);
       refresh(gl, treeMesh, trees.vertices);
       treeCenter = { x: state.position.x, y: state.position.y };
     }
-    if (drift(waterCenter) > 700) {
-      const water = buildWater(world, state.position, origin, 5200, 90);
+    if (drift(waterCenter) > WATER_RANGE.drift) {
+      const water = buildWater(world, state.position, origin, WATER_RANGE.half, WATER_RANGE.step);
       refresh(gl, waterMesh, water.vertices);
       waterCenter = { x: state.position.x, y: state.position.y };
     }
@@ -185,7 +212,7 @@ export function createScene(gl, worldSource) {
     const aspect = gl.drawingBufferWidth / Math.max(1, gl.drawingBufferHeight);
     const fov = view === 'cockpit' ? 75 * Math.PI / 180 : 60 * Math.PI / 180;
     const near = view === 'cockpit' ? 0.12 : 0.4;
-    const projection = perspective(fov, aspect, near, 32000);
+    const projection = perspective(fov, aspect, near, 72000);
     const viewProj = multiply(projection, viewMatrix);
 
     const forward = {
@@ -236,30 +263,31 @@ export function createScene(gl, worldSource) {
     gl.uniform3f(gl.getUniformLocation(scene, 'uSun'), SUN_DIR.x, SUN_DIR.y, SUN_DIR.z);
     gl.uniform3f(gl.getUniformLocation(scene, 'uEye'), eye.x, eye.y, eye.z);
     gl.uniform2f(gl.getUniformLocation(scene, 'uOriginEN'), origin.y, origin.x);
-    gl.uniform1f(gl.getUniformLocation(scene, 'uFogDensity'), 0.000072);
+    gl.uniform1f(gl.getUniformLocation(scene, 'uFogDensity'), 0.000078);
     gl.uniform1f(gl.getUniformLocation(scene, 'uAltitude'), altitude);
     gl.uniform1f(gl.getUniformLocation(scene, 'uHalfWidth'), runwayWidth / 2);
     gl.uniform1f(gl.getUniformLocation(scene, 'uTime'), clock);
     clock += Math.min(Math.max(dt, 0), 0.05);
 
+    const [nearLodDraw, midLodDraw, farLodDraw] = TERRAIN_LODS;
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(2.5, 2.5);
-    drawMesh(farMesh, 0);
+    drawMesh(farMesh, 0, farLodDraw.fade0, farLodDraw.fade1);
     gl.polygonOffset(1.2, 1.2);
-    drawMesh(midMesh, 0);
+    drawMesh(midMesh, 0, midLodDraw.fade0, midLodDraw.fade1);
     gl.disable(gl.POLYGON_OFFSET_FILL);
-    drawMesh(terrainMesh, 0);
+    drawMesh(terrainMesh, 0, nearLodDraw.fade0, nearLodDraw.fade1);
+    gl.disable(gl.BLEND);
     drawMesh(fieldMesh, 4);
     drawMesh(runwayMesh, 1);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
-    drawMesh(waterMesh, 2);
+    drawMesh(waterMesh, 2, WATER_RANGE.fade0, WATER_RANGE.fade1);
     gl.depthMask(true);
-    gl.disable(gl.BLEND);
-    drawMesh(treeMesh, 4);
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    drawMesh(treeMesh, 6, TREE_RANGE.fade0, TREE_RANGE.fade1);
     gl.depthMask(false);
     drawMesh(shadowMesh, 5);
     gl.depthMask(true);

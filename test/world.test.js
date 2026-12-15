@@ -15,6 +15,8 @@ import { builtInWorld } from '../src/world/terrain.js';
 import {
   generateWorld,
   headingSpread,
+  MAX_LEG_NM,
+  MIN_LEG_NM,
   worldReport,
 } from '../src/world/generate.js';
 import { HISTORY_KEY, readHistory, rememberWorld } from '../src/world/history.js';
@@ -138,7 +140,7 @@ test('a generated world starts a cross-country and the briefing names the seed',
     y: session.flight.state.position.y - runway.threshold.y,
   };
   assert.ok(Math.abs(along.x * Math.cos(heading) + along.y * Math.sin(heading) - 40) < 1);
-  assert.ok(session.navigation.distanceNm >= 15 && session.navigation.distanceNm <= 55);
+  assert.ok(session.navigation.distanceNm >= MIN_LEG_NM && session.navigation.distanceNm <= MAX_LEG_NM);
   returnHome(session);
   assert.equal(session.phase, 'home');
   assert.equal(session.choices.worldId, generated.id);

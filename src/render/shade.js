@@ -84,21 +84,35 @@ layout(location = 3) in vec2 aUv;
 uniform mat4 uViewProj;
 uniform float uTime;
 uniform int uMode;
+uniform vec3 uEye;
+uniform vec2 uOriginEN;
+uniform float uFade0;
+uniform float uFade1;
 out vec3 vNormal;
 out vec3 vColor;
 out vec3 vPos;
 out vec2 vUv;
+out float vCoverage;
 float waveHeight(vec2 p, float t) {
-  return 0.26 * sin(dot(p, vec2(0.035, 0.024)) + t * 0.70)
-       + 0.14 * sin(dot(p, vec2(-0.052, 0.061)) - t * 0.95)
-       + 0.055 * sin(dot(p, vec2(0.10, -0.08)) + t * 1.45);
+  return 0.32 * sin(dot(p, vec2(0.031, 0.022)) + t * 0.62)
+       + 0.16 * sin(dot(p, vec2(-0.048, 0.057)) - t * 0.88)
+       + 0.07 * sin(dot(p, vec2(0.09, -0.07)) + t * 1.35);
 }
 void main() {
   vNormal = aNormal;
   vColor = aColor;
   vUv = aUv;
   vec3 pos = aPos;
-  if (uMode == 2) pos.y += waveHeight(aPos.xz, uTime);
+  float cover = 1.0;
+  if (uFade1 > uFade0 + 1.0) {
+    vec2 world = vec2(pos.x + uOriginEN.x, uOriginEN.y - pos.z);
+    vec2 eyeW = vec2(uEye.x + uOriginEN.x, uOriginEN.y - uEye.z);
+    float t = smoothstep(uFade0, uFade1, distance(world, eyeW));
+    if (uMode == 0) pos.y += aUv.y * t;
+    cover = 1.0 - t;
+  }
+  if (uMode == 2) pos.y += waveHeight(pos.xz, uTime);
+  vCoverage = cover;
   vPos = pos;
   gl_Position = uViewProj * vec4(pos, 1.0);
 }`;
@@ -110,6 +124,7 @@ in vec3 vNormal;
 in vec3 vColor;
 in vec3 vPos;
 in vec2 vUv;
+in float vCoverage;
 uniform vec3 uSun;
 uniform vec3 uEye;
 uniform vec2 uOriginEN;
@@ -151,12 +166,12 @@ vec3 fogColor() {
   return mix(vec3(0.73, 0.80, 0.88), vec3(0.46, 0.64, 0.84), alt);
 }
 vec2 waveGrad(vec2 p, float t) {
-  float p1 = dot(p, vec2(0.035, 0.024)) + t * 0.70;
-  float p2 = dot(p, vec2(-0.052, 0.061)) - t * 0.95;
-  float p3 = dot(p, vec2(0.10, -0.08)) + t * 1.45;
-  vec2 g = 0.26 * cos(p1) * vec2(0.035, 0.024);
-  g += 0.14 * cos(p2) * vec2(-0.052, 0.061);
-  g += 0.055 * cos(p3) * vec2(0.10, -0.08);
+  float p1 = dot(p, vec2(0.031, 0.022)) + t * 0.62;
+  float p2 = dot(p, vec2(-0.048, 0.057)) - t * 0.88;
+  float p3 = dot(p, vec2(0.09, -0.07)) + t * 1.35;
+  vec2 g = 0.32 * cos(p1) * vec2(0.031, 0.022);
+  g += 0.16 * cos(p2) * vec2(-0.048, 0.057);
+  g += 0.07 * cos(p3) * vec2(0.09, -0.07);
   return g;
 }
 int glyphRow(int digit, int row) {
@@ -284,7 +299,7 @@ void main() {
     float spec = pow(max(dot(refl, sunDir), 0.0), 140.0);
     vec3 color = mix(water, sky, fres * 0.72);
     color += spec * vec3(1.0, 0.95, 0.82);
-    float alpha = mix(0.62, 0.94, max(fres, foam * 0.55));
+    float alpha = mix(0.68, 0.96, max(fres, foam * 0.55)) * vCoverage;
     fragColor = vec4(mix(color, haze, fog), alpha);
     return;
   }
@@ -363,9 +378,12 @@ void main() {
   float wrap = clamp(ndl * 0.5 + 0.5, 0.0, 1.0);
   float hemi = clamp(n.y * 0.5 + 0.5, 0.0, 1.0);
   vec3 ambient = mix(vec3(0.24, 0.19, 0.14), vec3(0.38, 0.48, 0.62), hemi);
-  float soft = mix(sun, wrap, (uMode == 0 || uMode == 4) ? 0.55 : 0.08);
+  float soft = mix(sun, wrap, (uMode == 0 || uMode == 4 || uMode == 6) ? 0.55 : (uMode == 3 ? 0.28 : 0.08));
   vec3 lit = albedo * (ambient * 0.58 + vec3(1.0, 0.90, 0.74) * soft * 1.18);
-  if (uMode == 4) lit *= 0.76 + 0.24 * hemi;
+  if (uMode == 4 || uMode == 6) lit *= 0.76 + 0.24 * hemi;
+  // The cockpit looks at undersides the chase camera rarely shows. A ground bounce
+  // keeps those faces in their paint instead of dropping to black.
+  if (uMode == 3) lit += albedo * vec3(0.22, 0.18, 0.15) * (1.0 - hemi);
 
   int kind = int(floor(vUv.x + 0.5));
   if (uMode == 3) {
@@ -401,5 +419,6 @@ void main() {
     lit += pow(max(dot(n, halfVec), 0.0), 18.0) * vec3(0.7, 0.68, 0.62) * 0.045;
   }
 
-  fragColor = vec4(mix(lit, haze, fog), 1.0);
+  float coverage = (uMode == 0 || uMode == 6) ? vCoverage : 1.0;
+  fragColor = vec4(mix(lit, haze, fog), coverage);
 }`;
