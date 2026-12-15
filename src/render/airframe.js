@@ -2,7 +2,7 @@
 // Smooth vertex normals, so a fuselage reads as a tube and a wing as an airfoil.
 // The cockpit keeps the wing and the tail. The nose, canopy, gear, and propeller stay outside it.
 
-const CHORD = [0, 0.02, 0.08, 0.18, 0.34, 0.52, 0.7, 0.86, 1];
+const CHORD = [0, 0.008, 0.03, 0.08, 0.16, 0.28, 0.44, 0.62, 0.78, 0.9, 1];
 
 function clamp01(value) {
   return Math.max(0, Math.min(1, value));
@@ -33,25 +33,32 @@ function shade(color, scale) {
   return [color[0] * scale, color[1] * scale, color[2] * scale];
 }
 
-function push(list, position, normal, color) {
+function push(list, position, normal, color, uv = [0, 0]) {
   const n = norm(normal);
   list.push(
     position.x, position.y, position.z,
     n.x, n.y, n.z,
     color[0], color[1], color[2],
-    0, 0,
+    uv[0], uv[1],
   );
 }
 
-function tri(list, a, b, c, na, nb, nc, color) {
-  push(list, a, na, color);
-  push(list, b, nb, color);
-  push(list, c, nc, color);
+function tri(list, a, b, c, na, nb, nc, color, uv = [0, 0]) {
+  push(list, a, na, color, uv);
+  push(list, b, nb, color, uv);
+  push(list, c, nc, color, uv);
 }
 
-function quad(list, a, b, c, d, na, nb, nc, nd, color) {
-  tri(list, a, b, c, na, nb, nc, color);
-  tri(list, a, c, d, na, nc, nd, color);
+function quad(list, a, b, c, d, na, nb, nc, nd, color, uva = [0, 0], uvb = null, uvc = null, uvd = null) {
+  const ub = uvb || uva;
+  const uc = uvc || uva;
+  const ud = uvd || uva;
+  push(list, a, na, color, uva);
+  push(list, b, nb, color, ub);
+  push(list, c, nc, color, uc);
+  push(list, a, na, color, uva);
+  push(list, c, nc, color, uc);
+  push(list, d, nd, color, ud);
 }
 
 function nacaYt(s, thickness) {
@@ -92,7 +99,7 @@ function rotateNormalXZ(nx, nz, radians) {
 
 // A tapered wing. Sections run from rootY to tipY on the right, then mirror.
 function addWing(list, spec) {
-  const spans = 7;
+  const spans = 9;
   const upper = [];
   const lower = [];
   const slope = (spec.tipZ - spec.rootZ) / (spec.tipY - spec.rootY);
@@ -135,8 +142,9 @@ function addWing(list, spec) {
       let color = spec.color;
       if (s > 0.78 && !inboard) color = spec.aileron;
       else if (s > hinge && inboard) color = spec.flapColor;
-      upRow.push({ p: { x: ux, y, z: uz }, n: un, color });
-      loRow.push({ p: { x: lx, y, z: lz }, n: ln, color });
+      const uv = [5, t];
+      upRow.push({ p: { x: ux, y, z: uz }, n: un, color, uv });
+      loRow.push({ p: { x: lx, y, z: lz }, n: ln, color, uv });
     }
     upper.push(upRow);
     lower.push(loRow);
@@ -171,6 +179,7 @@ function stampSurface(list, grid, side) {
         mapPoint(a.p, side), mapPoint(b.p, side), mapPoint(c.p, side), mapPoint(d.p, side),
         mapNormal(a.n, side), mapNormal(b.n, side), mapNormal(c.n, side), mapNormal(d.n, side),
         a.color,
+        a.uv || [5, 0], b.uv || [5, 0], c.uv || [5, 0], d.uv || [5, 0],
       );
     }
   }
@@ -189,11 +198,15 @@ function capTip(list, upper, lower, side) {
       mapPoint(lo[j].p, side),
       outward, outward, outward, outward,
       up[j].color,
+      up[j].uv || [5, 0],
+      up[j + 1].uv || [5, 0],
+      lo[j + 1].uv || [5, 0],
+      lo[j].uv || [5, 0],
     );
   }
 }
 
-function addFuselage(list, stations, fallback, segments = 16) {
+function addFuselage(list, stations, fallback, segments = 22, accent = null) {
   const rings = stations.map((station, index) => {
     const next = stations[Math.min(stations.length - 1, index + 1)];
     const prev = stations[Math.max(0, index - 1)];
@@ -202,18 +215,24 @@ function addFuselage(list, stations, fallback, segments = 16) {
     const pts = [];
     for (let i = 0; i < segments; i += 1) {
       const theta = (i / segments) * Math.PI * 2;
+      const cos = Math.cos(theta);
+      const sin = Math.sin(theta);
+      let color = station.color || fallback;
+      if (!station.color && cos > 0.25) color = shade(color, 0.9);
+      if (!station.color && accent && station.ry > 0.24 && Math.abs(cos + 0.18) < 0.1) color = accent;
       pts.push({
         p: {
           x: station.x,
-          y: Math.sin(theta) * station.ry,
-          z: station.cz + Math.cos(theta) * station.rz,
+          y: sin * station.ry,
+          z: station.cz + cos * station.rz,
         },
         n: {
           x: taper,
-          y: Math.sin(theta) / station.ry,
-          z: Math.cos(theta) / station.rz,
+          y: sin / station.ry,
+          z: cos / station.rz,
         },
-        color: station.color || fallback,
+        color,
+        uv: [station.mat ?? 0, station.x],
       });
     }
     return pts;
@@ -224,7 +243,7 @@ function addFuselage(list, stations, fallback, segments = 16) {
       const b = rings[i][(j + 1) % segments];
       const c = rings[i + 1][(j + 1) % segments];
       const d = rings[i + 1][j];
-      quad(list, a.p, d.p, c.p, b.p, a.n, d.n, c.n, b.n, a.color);
+      quad(list, a.p, d.p, c.p, b.p, a.n, d.n, c.n, b.n, a.color, a.uv, d.uv, c.uv, b.uv);
     }
   }
   capRing(list, rings[0], -1);
@@ -245,8 +264,9 @@ function capRing(list, ring, direction) {
   for (let j = 0; j < ring.length; j += 1) {
     const a = ring[j];
     const b = ring[(j + 1) % ring.length];
-    if (direction > 0) tri(list, center, a.p, b.p, normal, normal, normal, a.color);
-    else tri(list, center, b.p, a.p, normal, normal, normal, a.color);
+    const uv = a.uv || [0, a.p.x];
+    if (direction > 0) tri(list, center, a.p, b.p, normal, normal, normal, a.color, uv);
+    else tri(list, center, b.p, a.p, normal, normal, normal, a.color, uv);
   }
 }
 
@@ -272,6 +292,7 @@ function addCanopy(list, stations, color, segments = 8) {
           y: Math.sin(theta) / station.ry,
           z: Math.cos(theta) / Math.max(0.05, station.rz),
         },
+        uv: [1, station.x],
       });
     }
     return pts;
@@ -282,7 +303,7 @@ function addCanopy(list, stations, color, segments = 8) {
       const b = rings[i][j + 1];
       const c = rings[i + 1][j + 1];
       const d = rings[i + 1][j];
-      quad(list, a.p, d.p, c.p, b.p, a.n, d.n, c.n, b.n, color);
+      quad(list, a.p, d.p, c.p, b.p, a.n, d.n, c.n, b.n, color, a.uv, d.uv, c.uv, b.uv);
     }
   }
 }
@@ -305,15 +326,18 @@ function addFin(list, spec) {
       const dyt = nacaDeriv(s, thick);
       const x = xLe - s * chord;
       const color = s > 0.68 ? spec.rudder : spec.color;
+      const uv = [5, t];
       rightRow.push({
         p: { x, y: yt, z },
         n: { x: dyt, y: chord, z: 0 },
         color,
+        uv,
       });
       leftRow.push({
         p: { x, y: -yt, z },
         n: { x: dyt, y: -chord, z: 0 },
         color,
+        uv,
       });
     }
     right.push(rightRow);
@@ -323,7 +347,7 @@ function addFin(list, spec) {
   stampSurface(list, left, 1);
 }
 
-function addCylinder(list, a, b, radius, sides, color) {
+function addCylinder(list, a, b, radius, sides, color, mat = 2) {
   const axis = norm(sub(b, a));
   const hint = Math.abs(axis.y) < 0.85 ? { x: 0, y: 1, z: 0 } : { x: 1, y: 0, z: 0 };
   const u = norm(cross(axis, hint));
@@ -349,10 +373,11 @@ function addCylinder(list, a, b, radius, sides, color) {
     const a1 = ring(a, i + 1);
     const b0 = ring(b, i);
     const b1 = ring(b, i + 1);
-    quad(list, a0.p, b0.p, b1.p, a1.p, a0.n, b0.n, b1.n, a1.n, color);
+    const uv = [mat, 0];
+    quad(list, a0.p, b0.p, b1.p, a1.p, a0.n, b0.n, b1.n, a1.n, color, uv);
     const capA = { x: -axis.x, y: -axis.y, z: -axis.z };
-    tri(list, a, a1.p, a0.p, capA, capA, capA, color);
-    tri(list, b, b0.p, b1.p, axis, axis, axis, color);
+    tri(list, a, a1.p, a0.p, capA, capA, capA, color, uv);
+    tri(list, b, b0.p, b1.p, axis, axis, axis, color, uv);
   }
 }
 
@@ -360,14 +385,15 @@ function addWheel(list, center, radius, width) {
   const half = width / 2;
   const left = { x: center.x, y: center.y - half, z: center.z };
   const right = { x: center.x, y: center.y + half, z: center.z };
-  addCylinder(list, left, right, radius, 10, [0.12, 0.12, 0.13]);
+  addCylinder(list, left, right, radius, 14, [0.1, 0.1, 0.11], 3);
   addCylinder(
     list,
     { x: center.x, y: center.y - half - 0.012, z: center.z },
     { x: center.x, y: center.y + half + 0.012, z: center.z },
-    radius * 0.38,
-    8,
-    [0.62, 0.64, 0.66],
+    radius * 0.42,
+    10,
+    [0.68, 0.7, 0.72],
+    2,
   );
 }
 
@@ -438,6 +464,7 @@ function addBlade(list, hub, angle, length, rootChord, color, tip) {
         },
         n,
         color: paint,
+        uv: [2, t],
       });
       loRow.push({
         p: {
@@ -447,6 +474,7 @@ function addBlade(list, hub, angle, length, rootChord, color, tip) {
         },
         n: { x: -n.x, y: -n.y, z: -n.z },
         color: paint,
+        uv: [2, t],
       });
     }
     upper.push(upRow);
@@ -483,7 +511,42 @@ function addSpinner(list, x0, x1, y, z, radius, color) {
 }
 
 function addStrut(list, a, b, color) {
-  addCylinder(list, a, b, 0.03, 5, color);
+  addCylinder(list, a, b, 0.03, 5, color, 2);
+}
+
+function addOrb(list, center, radius, color, mat) {
+  const latN = 4;
+  const lonN = 7;
+  const rows = [];
+  for (let i = 0; i <= latN; i += 1) {
+    const phi = (i / latN) * Math.PI;
+    const sy = Math.cos(phi);
+    const sr = Math.sin(phi);
+    const row = [];
+    for (let j = 0; j <= lonN; j += 1) {
+      const theta = (j / lonN) * Math.PI * 2;
+      const n = { x: Math.cos(theta) * sr, y: Math.sin(theta) * sr, z: sy };
+      row.push({
+        p: {
+          x: center.x + n.x * radius,
+          y: center.y + n.y * radius,
+          z: center.z + n.z * radius,
+        },
+        n,
+      });
+    }
+    rows.push(row);
+  }
+  const uv = [mat, 0];
+  for (let i = 0; i < latN; i += 1) {
+    for (let j = 0; j < lonN; j += 1) {
+      const a = rows[i][j];
+      const b = rows[i][j + 1];
+      const c = rows[i + 1][j + 1];
+      const d = rows[i + 1][j];
+      quad(list, a.p, b.p, c.p, d.p, a.n, b.n, c.n, d.n, color, uv);
+    }
+  }
 }
 
 function addOffsetFuselage(list, stations, fallback, segments, y) {
@@ -546,6 +609,8 @@ function trainerAirframe(steps, view, options) {
   });
   addStrut(list, { x: 0.15, y: 2.15, z: -0.5 }, { x: -0.05, y: 0.38, z: 0.5 }, strut);
   addStrut(list, { x: 0.15, y: -2.15, z: -0.5 }, { x: -0.05, y: -0.38, z: 0.5 }, strut);
+  addOrb(list, { x: 0.2, y: 5.48, z: -0.8 }, 0.06, [0.15, 0.82, 0.25], 4);
+  addOrb(list, { x: 0.2, y: -5.48, z: -0.8 }, 0.06, [0.9, 0.1, 0.08], 4);
   if (view === 'cockpit') return list;
 
   const cowl = [0.8, 0.76, 0.64];
@@ -559,7 +624,9 @@ function trainerAirframe(steps, view, options) {
     { x: 1.45, ry: 0.46, rz: 0.5, cz: 0.06 },
     { x: 2.25, ry: 0.4, rz: 0.42, cz: 0.1, color: cowl },
     { x: 2.92, ry: 0.34, rz: 0.36, cz: 0.12, color: intake },
-  ], cream, 16);
+  ], cream, 22, blue);
+  addOrb(list, { x: -0.35, y: 0, z: -0.82 }, 0.07, [0.95, 0.12, 0.08], 6);
+  addOrb(list, { x: -3.42, y: 0, z: 0.02 }, 0.045, [0.95, 0.95, 0.9], 4);
   addCanopy(list, [
     { x: -0.15, ry: 0.34, rz: 0.16, cz: -0.58 },
     { x: 0.45, ry: 0.4, rz: 0.42, cz: -0.5 },
@@ -621,6 +688,8 @@ function complexAirframe(steps, view, options) {
     aileron: shade(white, 0.88),
     flapRad: 0,
   });
+  addOrb(list, { x: 0.0, y: 5.55, z: 0.02 }, 0.06, [0.15, 0.82, 0.25], 4);
+  addOrb(list, { x: 0.0, y: -5.55, z: 0.02 }, 0.06, [0.9, 0.1, 0.08], 4);
   if (view === 'cockpit') return list;
 
   const intake = [0.12, 0.13, 0.12];
@@ -633,7 +702,9 @@ function complexAirframe(steps, view, options) {
     { x: 1.9, ry: 0.36, rz: 0.36, cz: 0.04 },
     { x: 2.7, ry: 0.32, rz: 0.32, cz: 0.08 },
     { x: 3.2, ry: 0.18, rz: 0.18, cz: 0.1, color: intake },
-  ], white, 16);
+  ], white, 22, green);
+  addOrb(list, { x: -0.15, y: 0, z: -0.72 }, 0.065, [0.95, 0.12, 0.08], 6);
+  addOrb(list, { x: -3.6, y: 0, z: 0.04 }, 0.04, [0.95, 0.95, 0.9], 4);
   addCanopy(list, [
     { x: 0.05, ry: 0.28, rz: 0.12, cz: -0.48 },
     { x: 0.7, ry: 0.34, rz: 0.4, cz: -0.46 },
@@ -713,6 +784,8 @@ function jetAirframe(view, options) {
     });
     for (let i = before; i < list.length; i += 11) list[i + 1] += side * 6.72;
   }
+  addOrb(list, { x: -1.05, y: 6.72, z: -0.15 }, 0.07, [0.15, 0.82, 0.25], 4);
+  addOrb(list, { x: -1.05, y: -6.72, z: -0.15 }, 0.07, [0.9, 0.1, 0.08], 4);
   if (view === 'cockpit') return list;
 
   const metal = [0.7, 0.73, 0.78];
@@ -729,7 +802,9 @@ function jetAirframe(view, options) {
     { x: 4.15, ry: 0.2, rz: 0.22, cz: 0.06 },
     { x: 5.15, ry: 0.08, rz: 0.09, cz: 0.04 },
     { x: 5.65, ry: 0.015, rz: 0.015, cz: 0.03 },
-  ], gray, 16);
+  ], gray, 22, [0.32, 0.44, 0.58]);
+  addOrb(list, { x: 0.6, y: 0, z: -0.9 }, 0.08, [0.95, 0.14, 0.1], 6);
+  addOrb(list, { x: -5.3, y: 0, z: 0.0 }, 0.05, [0.95, 0.95, 0.9], 4);
   addCanopy(list, [
     { x: 0.85, ry: 0.28, rz: 0.1, cz: -0.62 },
     { x: 1.7, ry: 0.38, rz: 0.36, cz: -0.58 },
@@ -738,10 +813,10 @@ function jetAirframe(view, options) {
   ], GLASS, 8);
   for (const side of [1, -1]) {
     addOffsetFuselage(list, [
-      { x: -2.35, ry: 0.34, rz: 0.32, cz: 0.22, color: intake },
-      { x: -2.7, ry: 0.4, rz: 0.36, cz: 0.22, color: metal },
-      { x: -3.7, ry: 0.36, rz: 0.32, cz: 0.2, color: metal },
-      { x: -4.55, ry: 0.26, rz: 0.24, cz: 0.18, color: hot },
+      { x: -2.35, ry: 0.34, rz: 0.32, cz: 0.22, color: intake, mat: 2 },
+      { x: -2.7, ry: 0.4, rz: 0.36, cz: 0.22, color: metal, mat: 2 },
+      { x: -3.7, ry: 0.36, rz: 0.32, cz: 0.2, color: metal, mat: 2 },
+      { x: -4.55, ry: 0.26, rz: 0.24, cz: 0.18, color: hot, mat: 2 },
     ], metal, 12, side * 1.15);
     addStrut(
       list,
