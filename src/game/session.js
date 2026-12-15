@@ -1,4 +1,5 @@
 import { airplaneById } from '../aircraft/catalog.js';
+import { groundImpact } from './crash.js';
 import { runwayControls } from '../input/keyboard.js';
 import { isStalled } from '../ui/instruments.js';
 import { altitudeOf, headingOf } from '../sim/frames.js';
@@ -237,6 +238,7 @@ export function startFlight(session) {
   session.phase = 'flying';
   session.flight = spawned;
   session.card = null;
+  session.crash = null;
   session.gateArmed = false;
   session.stallOnFinal = false;
   session.fuel = fuelFor(session.choices, aircraft);
@@ -259,6 +261,7 @@ export function returnHome(session) {
   session.phase = 'home';
   session.flight = null;
   session.card = null;
+  session.crash = null;
   session.gateArmed = false;
   session.stallOnFinal = false;
   session.navigation = null;
@@ -372,8 +375,16 @@ export function observeFlight(session, state, aircraft, forces = null, dt = 0, t
   updateGate(session, state, forces, aircraft);
   burnFuel(session, state, dt, thrustFraction);
   if (state.crashed) {
+    const reason = state.crashReason || 'crash';
+    if (groundImpact(reason)) {
+      session.phase = 'crashing';
+      session.crash = { reason, age: 0 };
+      session.card = { kind: 'crash', reason };
+      return session;
+    }
     session.phase = 'report';
-    session.card = { kind: 'crash', reason: state.crashReason || 'crash' };
+    session.card = { kind: 'crash', reason };
+    session.crash = null;
     return session;
   }
   if (session.choices.mode === 'cross' && state.landingReport && !session.gateArmed) {

@@ -758,6 +758,12 @@ The chase camera moves with the airplane, then eases only the viewing offset, so
 
 Redford is one city on the plain northeast of Harbor Field, beside the route toward North Field and clear of every runway. A generated world gets one city the same way, inland of its low field, still one shore, not a stamp across the map. The streets and buildings are a single mesh, built on a quiet frame and then shifted with the camera origin, so a flying frame still rebuilds at most one of the terrain, tree, or water meshes. The smallest noise octave came out of the sky and the ground. A steady airborne frame at 1280×720, on this machine's software renderer, measured about 4.5 ms with nothing rebuilt. S still pulls the nose up and W pushes it down.
 
+## Follow-on: impact, and a cooler picture
+
+A descent past the gear limit, or a wing striking the ground, holds the view for a short beat before the crash card. The beat is a synthesized thud and crack, a camera kick, a dust burst on the ground, and a flash. Overspeed and overstress still open the card at once. The flight model is unchanged, including which arrivals count as a crash.
+
+The picture control defaults to Balanced. Sharp keeps the old cap of 2 device pixels. Balanced caps a Retina buffer at 1.35, which is under half the pixels, and Cool is one pixel per CSS pixel at about 30 frames a second. The paused menu keeps the last frame. Heat on a fanless laptop is still mostly that full-screen shader running every refresh; fewer pixels is the lever that actually changes it. S still pulls the nose up and W pushes it down.
+
 ## How to run what exists
 
 ```bash

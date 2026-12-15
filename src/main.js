@@ -1,6 +1,8 @@
 import { airplaneById, airplanes } from './aircraft/catalog.js';
+import { createImpactAudio } from './audio/impact.js';
 import { createStallHorn } from './audio/stall.js';
 import { audioActive, createFlightAudio, jetRpm, pistonRpm } from './audio/synth.js';
+import { advanceCrash, crashSentence } from './game/crash.js';
 import {
   CONTROL_LINES,
   canStart,
@@ -14,6 +16,8 @@ import {
 import { commandElevator, createKeyboard, keyDown, keyUp, stepKeyboard } from './input/keyboard.js';
 import { createGamepad, pollGamepad } from './input/gamepad.js';
 import { startLoop } from './loop.js';
+import { backingScale, pictureOf, shouldPaint } from './render/budget.js';
+import { crashFlash } from './render/impact.js';
 import { createScene } from './render/scene.js';
 import { longitudinalForces } from './sim/aero.js';
 import { step } from './sim/integrate.js';
@@ -41,6 +45,9 @@ const keyboard = createKeyboard();
 const gamepad = createGamepad();
 const horn = createStallHorn();
 const synth = createFlightAudio();
+const impact = createImpactAudio();
+const impactFlash = document.querySelector('#impact');
+const PICTURE_KEY = 'flightsim-picture';
 const session = createSession(builtInWorld);
 let seenReset = 0;
 
@@ -89,6 +96,22 @@ function fillControls(list) {
     detailNode.textContent = detail;
     list.append(actionNode, keyNode, detailNode);
   }
+}
+
+function currentPicture() {
+  const id = document.querySelector('input[name="picture"]:checked')?.value;
+  return pictureOf(id);
+}
+
+function loadPicture() {
+  let saved = 'balanced';
+  try {
+    saved = localStorage.getItem(PICTURE_KEY) || 'balanced';
+  } catch {
+    saved = 'balanced';
+  }
+  const input = document.querySelector(`input[name="picture"][value="${saved}"]`);
+  if (input) input.checked = true;
 }
 
 function readChoices() {
@@ -202,6 +225,9 @@ function showFlight() {
   home.hidden = true;
   pauseMenu.hidden = true;
   reportCard.hidden = true;
+  impact.reset();
+  impact.arm();
+  if (impactFlash) impactFlash.style.opacity = '0';
   canvas.hidden = false;
   mapCanvas.hidden = false;
   panel.hidden = false;
@@ -237,7 +263,7 @@ function showPause() {
 
 function formatReport(card) {
   if (!card) return '';
-  if (card.kind === 'crash') return card.reason;
+  if (card.kind === 'crash') return crashSentence(card.reason);
   const report = card.report;
   const lines = [
     `Centerline ${report.centerlineOffset.toFixed(1)} m`,
@@ -274,7 +300,7 @@ function beginFlight() {
 
 function resize() {
   if (!gl || canvas.hidden) return;
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = backingScale(window.devicePixelRatio || 1, currentPicture());
   const width = Math.max(1, Math.floor(canvas.clientWidth * dpr));
   const height = Math.max(1, Math.floor(canvas.clientHeight * dpr));
   if (canvas.width !== width || canvas.height !== height) {
@@ -314,7 +340,7 @@ function inputs() {
 
 function showStatus(reading) {
   if (session.phase === 'paused') status.textContent = '';
-  else if (reading.crashed) status.textContent = reading.crashReason;
+  else if (reading.crashed) status.textContent = crashSentence(reading.crashReason);
   else if (reading.distanceNm != null) {
     const bearing = String(Math.round(reading.bearingDeg)).padStart(3, '0');
     status.textContent = `${reading.destination}  ${bearing}°  ${reading.distanceNm.toFixed(1)} NM`;
@@ -375,6 +401,16 @@ document.querySelector('#home-from-report').addEventListener('click', () => {
   returnHome(session);
   showHome();
 });
+loadPicture();
+for (const input of document.querySelectorAll('input[name="picture"]')) {
+  input.addEventListener('change', () => {
+    try {
+      localStorage.setItem(PICTURE_KEY, input.value);
+    } catch {
+      // A private window can refuse storage. The radio still applies.
+    }
+  });
+}
 refreshHome();
 
 window.addEventListener('keydown', (event) => {
@@ -402,9 +438,11 @@ if (!gl) {
     status.textContent = error.message;
   }
   if (scene) {
+    let lastPaint = 0;
+    let heldPause = false;
     startLoop(
       (dt) => {
-        if (session.phase === 'home' || session.phase === 'report' || !session.flight) return;
+        if (session.phase === 'home' || session.phase === 'report' || session.phase === 'crashing' || !session.flight) return;
         const aircraft = aircraftNow();
         stepKeyboard(keyboard, dt, aircraft, pollGamepad(gamepad));
         if (keyboard.resetCount !== seenReset) {
@@ -439,10 +477,18 @@ if (!gl) {
           window.flightsim = { ...snapshot, audio: synth.state };
           return;
         }
+        advanceCrash(session, frameDt);
+        const crashing = session.phase === 'crashing';
+        if (crashing && session.crash) {
+          impact.play(session.crash.reason);
+          if (impactFlash) impactFlash.style.opacity = String(crashFlash(session.crash.age));
+          reportCard.hidden = true;
+        } else if (impactFlash) {
+          impactFlash.style.opacity = '0';
+        }
         if (session.phase === 'paused') showPause();
         else pauseMenu.hidden = true;
         if (session.phase === 'report') showReport();
-        resize();
         const controls = keyboard.controls;
         const aircraft = aircraftNow();
         const command = inputs();
@@ -455,25 +501,39 @@ if (!gl) {
           session.navigation,
           session.wind,
         );
-        const drawn = scene.draw(session.flight.state, Math.min(Math.max(frameDt || 0, 0), 0.05), steps, controls.camera, {
-          flaps: controls.flaps,
-          gearDown: controls.gearDown,
-        });
-        canvas.dataset.glError = String(drawn?.error ?? 0);
-        drawPanel(panelCtx, reading, panel.clientWidth, panel.clientHeight);
-        if (mapCanvas.width !== MAP_SIZE) {
-          mapCanvas.width = MAP_SIZE;
-          mapCanvas.height = MAP_SIZE;
+        const freeze = session.phase === 'paused' || session.phase === 'report';
+        if (!freeze) heldPause = false;
+        const picture = currentPicture();
+        const elapsed = lastPaint ? (performance.now() - lastPaint) / 1000 : 1;
+        const impactFrame = crashing && (session.crash?.age ?? 1) < 0.16;
+        const paint = !document.hidden && !heldPause && (impactFrame || shouldPaint(elapsed, picture));
+        let drawn = null;
+        if (paint) {
+          resize();
+          drawn = scene.draw(session.flight.state, Math.min(Math.max(frameDt || 0, 0), 0.05), steps, controls.camera, {
+            flaps: controls.flaps,
+            gearDown: controls.gearDown,
+            crashAge: crashing ? session.crash.age : -1,
+          });
+          canvas.dataset.glError = String(drawn?.error ?? 0);
+          canvas.dataset.picture = picture.id;
+          drawPanel(panelCtx, reading, panel.clientWidth, panel.clientHeight);
+          if (mapCanvas.width !== MAP_SIZE) {
+            mapCanvas.width = MAP_SIZE;
+            mapCanvas.height = MAP_SIZE;
+          }
+          flightMap.draw(
+            mapCtx,
+            session.world,
+            session.flight.state.position,
+            reading.heading * Math.PI / 180,
+            MAP_SIZE,
+            session.choices.mode === 'cross' ? session.choices.destinationId : null,
+          );
+          lastPaint = performance.now();
+          if (freeze) heldPause = true;
         }
-        flightMap.draw(
-          mapCtx,
-          session.world,
-          session.flight.state.position,
-          reading.heading * Math.PI / 180,
-          MAP_SIZE,
-          session.choices.mode === 'cross' ? session.choices.destinationId : null,
-        );
-        const soundOn = audioActive(session.phase, controls.paused);
+        const soundOn = audioActive(session.phase, controls.paused) && !document.hidden;
         const throttle = command.detent / 10;
         const rpm = aircraft.engine === 'jet'
           ? jetRpm(throttle, session.flight.state.engineSpool)
@@ -487,7 +547,15 @@ if (!gl) {
         });
         horn.update(reading.stalled, !soundOn);
         showStatus(reading);
-        window.flightsim = { ...snapshot, reading, controls, drawn, audio: synth.state };
+        window.flightsim = {
+          ...snapshot,
+          reading,
+          controls,
+          drawn,
+          audio: synth.state,
+          picture: picture.id,
+          crash: session.crash ?? null,
+        };
       },
       () => session.phase !== 'flying',
     );

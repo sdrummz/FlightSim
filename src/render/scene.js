@@ -4,6 +4,7 @@ import { cockpitTarget, createChase, updateChase } from './camera.js';
 import { SUN_DIR } from './light.js';
 import { buildAircraft, buildCity, buildField, buildRunways, buildShadow, buildTerrain, buildTrees, buildWater, VERTEX_STRIDE } from './mesh.js';
 import { createOrigin, nedDirectionToRender, nedToRender, rebaseOrigin } from './origin.js';
+import { buildDust, shakenPose } from './impact.js';
 import { SCENE_FRAG, SCENE_VERT, SKY_FRAG, SKY_VERT } from './shade.js';
 
 // Each finer mesh fades out before its own edge, and the camera recenters
@@ -114,6 +115,7 @@ export function createScene(gl, worldSource) {
   const runwayMesh = upload(gl, new Float32Array(VERTEX_STRIDE));
   const aircraftMesh = upload(gl, new Float32Array(VERTEX_STRIDE));
   const shadowMesh = upload(gl, new Float32Array(VERTEX_STRIDE));
+  const dustMesh = upload(gl, new Float32Array(VERTEX_STRIDE));
 
   const chase = createChase();
   let origin = createOrigin();
@@ -281,7 +283,31 @@ export function createScene(gl, worldSource) {
     const shadow = buildShadow(state, world, origin);
     refresh(gl, shadowMesh, shadow.vertices);
 
-    const pose = view === 'cockpit' ? cockpitTarget(state) : chase;
+    const crashAge = options.crashAge;
+    if (crashAge >= 0) {
+      refresh(gl, dustMesh, buildDust(world, origin, state.position, crashAge));
+    } else if (dustMesh.count) {
+      dustMesh.count = 0;
+    }
+
+    let pose = view === 'cockpit' ? cockpitTarget(state) : {
+      position: chase.position,
+      look: chase.look,
+      up: chase.up,
+    };
+    if (crashAge >= 0) {
+      pose = shakenPose(pose, crashAge);
+      if (world?.height) {
+        const ground = world.height(pose.position.x, pose.position.y);
+        const altitude = -pose.position.z;
+        if (altitude < ground + 1.2) {
+          pose = {
+            ...pose,
+            position: { ...pose.position, z: -(ground + 1.2) },
+          };
+        }
+      }
+    }
     const eye = nedToRender(pose.position, origin);
     const target = nedToRender(pose.look, origin);
     const up = nedDirectionToRender(pose.up);
@@ -371,6 +397,14 @@ export function createScene(gl, worldSource) {
     gl.depthMask(true);
     gl.disable(gl.BLEND);
     drawMesh(aircraftMesh, 3);
+    if (dustMesh.count > 0) {
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      drawMesh(dustMesh, 8);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+    }
     gl.bindVertexArray(null);
 
     return {
