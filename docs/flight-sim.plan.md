@@ -201,7 +201,7 @@ Judgment calls, so the next phase does not undo them:
 - Placement tries rejection sampling first. If a seed cannot place four points, it falls back to a jittered diamond and then a fixed diamond that still meets the separation rules, so generation does not fail.
 - Heading spread is measured on runway orientation modulo 180, so opposite ends of the same alignment count as the same direction.
 - The high airport is a flat pad blended in over about 2.2 km, so the runway stays level. The ground between fields is no longer only the small Phase 10 hills: see the view follow-on.
-- The far plane is 22 km, with a coarse mesh out to 14 km, so the built-in fields and the mountains between them can be seen. A generated destination 15 to 80 nm away is still not drawn until the camera is within that distance.
+- The far plane is 22 km, with a coarse mesh out to 14 km, so the built-in fields and the mountains between them can be seen. A generated destination can be up to 55 nm away, so it is still not drawn until the camera is within the far plane.
 - Wind is still calm and does not push the airplane.
 
 ## What Phase 11 delivered
@@ -526,8 +526,8 @@ The built-in world is the hand-checked region used by takeoff, landing, and navi
 Generate new world uses a small seeded generator in the repo, with no noise library:
 
 1. Seed a local random-number generator.
-2. Build the height function from a handful of seeded sine hills.
-3. Place four airports by rejection sampling, 15 to 80 nautical miles apart, inside a region of about 200 nautical miles.
+2. Build the height function from a handful of broad seeded hills, one inland peak, and one straight shore. The shore is the only water, so it does not tile.
+3. Place four airports by rejection sampling, 15 to 55 nautical miles apart, inside a region of about 180 nautical miles. Fifty-five nautical miles is inside a 10 minute cruise in the light jet.
 4. Give them roles the seed cannot skip: one runway at least 5,000 feet, one runway at most 3,000 feet, elevations that differ by at least 2,000 feet, and headings that are not all within 20° of each other.
 5. Stamp a flat airport pad into the height function so every runway is level.
 6. Name the world and the airports from syllable lists stored in the repo, and show the seed.
@@ -726,7 +726,13 @@ Flying between the fields shows hills, one snowy mountain northeast of Harbor Fi
 
 Each airplane keeps the box construction. A canopy, wing-tip color, and a fuselage stripe make the three types easier to tell apart. The pistons still use a spinning disc. No texture files and no new packages: it is still vanilla WebGL2.
 
-Seeded worlds keep the same four random hill terms, so airport placement does not move. A broad swell and a basin reuse the first term's phase, which gives those worlds larger relief and some water without a new random draw.
+Seeded worlds use broad hills, one inland peak, and a single shore past the fields. The water does not repeat.
+
+## Follow-on: tighter worlds
+
+Generated airports stay 15 to 55 nm apart. The light jet cruises near 340 knots, and 55 nm is under a 10 minute leg. The built-in world is unchanged: Harbor Field, North Field, East Strip, and Mesa Field.
+
+Each generated world has one shoreline on the far side of the fields, not a repeating sea. The hills are long enough that the corner map does not turn them into speckle. The map samples that relief more finely and smooths it up to the canvas. Extra space in the square stays inland, so the shore is a strip instead of half the frame, and the airport names are drawn with a dark edge so they read on green or blue.
 
 ## Follow-on: map
 

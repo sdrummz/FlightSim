@@ -138,7 +138,7 @@ test('a generated world starts a cross-country and the briefing names the seed',
     y: session.flight.state.position.y - runway.threshold.y,
   };
   assert.ok(Math.abs(along.x * Math.cos(heading) + along.y * Math.sin(heading) - 40) < 1);
-  assert.ok(session.navigation.distanceNm >= 15 && session.navigation.distanceNm <= 80);
+  assert.ok(session.navigation.distanceNm >= 15 && session.navigation.distanceNm <= 55);
   returnHome(session);
   assert.equal(session.phase, 'home');
   assert.equal(session.choices.worldId, generated.id);

@@ -1,9 +1,9 @@
 // North-up map of the world's airports and the terrain between them.
 // East is +Y and draws to the right. North is +X and draws up.
 
-export const MAP_CELLS = 64;
+export const MAP_CELLS = 96;
 
-export function mapBounds(airports, position, padding = 0.16) {
+function collectPoints(airports, position) {
   const points = [];
   for (const airport of airports) {
     points.push(airport.position);
@@ -17,6 +17,28 @@ export function mapBounds(airports, position, padding = 0.16) {
     }
   }
   if (position) points.push(position);
+  return points;
+}
+
+function waterBeside(world, x, y) {
+  if (!world?.height) return false;
+  return world.height(x, y) < 1.5;
+}
+
+// Extra map space stays on land when one side of the airports is open water,
+// so a shore is a strip instead of half the canvas.
+function axisPads(span, side, lowWet, highWet) {
+  const extra = Math.max(0, side - span);
+  const minPad = Math.min(4500, extra / 2);
+  const remain = extra - minPad * 2;
+  if (remain <= 0) return [extra / 2, extra / 2];
+  if (lowWet && !highWet) return [minPad, minPad + remain];
+  if (highWet && !lowWet) return [minPad + remain, minPad];
+  return [minPad + remain / 2, minPad + remain / 2];
+}
+
+export function mapBounds(airports, position, padding = 0.16, world = null) {
+  const points = collectPoints(airports, position);
   let minX = Infinity;
   let maxX = -Infinity;
   let minY = Infinity;
@@ -33,15 +55,40 @@ export function mapBounds(airports, position, padding = 0.16) {
     minY = -3000;
     maxY = 3000;
   }
-  const span = Math.max(maxX - minX, maxY - minY, 8000);
-  const centerX = (minX + maxX) / 2;
-  const centerY = (minY + maxY) / 2;
-  const half = span * (0.5 + padding);
+  const spanX = maxX - minX;
+  const spanY = maxY - minY;
+  const span = Math.max(spanX, spanY, 8000);
+  const side = span * (1 + padding * 2);
+  if (!world?.height) {
+    const centerX = (minX + maxX) / 2;
+    const centerY = (minY + maxY) / 2;
+    const half = side / 2;
+    return {
+      minX: centerX - half,
+      maxX: centerX + half,
+      minY: centerY - half,
+      maxY: centerY + half,
+    };
+  }
+  const midX = (minX + maxX) / 2;
+  const midY = (minY + maxY) / 2;
+  const [southPad, northPad] = axisPads(
+    spanX,
+    side,
+    waterBeside(world, minX - 4500, midY),
+    waterBeside(world, maxX + 4500, midY),
+  );
+  const [westPad, eastPad] = axisPads(
+    spanY,
+    side,
+    waterBeside(world, midX, minY - 4500),
+    waterBeside(world, midX, maxY + 4500),
+  );
   return {
-    minX: centerX - half,
-    maxX: centerX + half,
-    minY: centerY - half,
-    maxY: centerY + half,
+    minX: minX - southPad,
+    maxX: maxX + northPad,
+    minY: minY - westPad,
+    maxY: maxY + eastPad,
   };
 }
 
@@ -132,33 +179,28 @@ export function labelSpot(placed, width, x, y, size) {
 export function createMap() {
   let cache = null;
 
-  function raster(world, bounds, size) {
-    const key = `${boundsKey(world, bounds)}@${size}`;
+  function raster(world, bounds) {
+    const key = boundsKey(world, bounds);
     if (cache?.key === key) return cache;
     const sample = terrainRaster(world, bounds, MAP_CELLS);
-    const image = new Uint8ClampedArray(size * size * 4);
-    for (let y = 0; y < size; y += 1) {
-      const row = Math.min(MAP_CELLS - 1, Math.floor((y / size) * MAP_CELLS));
-      for (let x = 0; x < size; x += 1) {
-        const col = Math.min(MAP_CELLS - 1, Math.floor((x / size) * MAP_CELLS));
-        const from = (row * MAP_CELLS + col) * 4;
-        const to = (y * size + x) * 4;
-        image[to] = sample.pixels[from];
-        image[to + 1] = sample.pixels[from + 1];
-        image[to + 2] = sample.pixels[from + 2];
-        image[to + 3] = 255;
-      }
-    }
-    cache = { key, image, low: sample.low, high: sample.high };
+    const canvas = typeof OffscreenCanvas === 'function'
+      ? new OffscreenCanvas(sample.cells, sample.cells)
+      : document.createElement('canvas');
+    canvas.width = sample.cells;
+    canvas.height = sample.cells;
+    const imageCtx = canvas.getContext('2d');
+    imageCtx.putImageData(new ImageData(sample.pixels, sample.cells, sample.cells), 0, 0);
+    cache = { key, canvas, low: sample.low, high: sample.high };
     return cache;
   }
 
   return {
     draw(ctx, world, position, heading, size, destinationId = null) {
-      const bounds = mapBounds(world.airports ?? [], position);
-      const ground = raster(world, bounds, size);
-      const image = new ImageData(ground.image, size, size);
-      ctx.putImageData(image, 0, 0);
+      const bounds = mapBounds(world.airports ?? [], position, 0.16, world);
+      const ground = raster(world, bounds);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(ground.canvas, 0, 0, size, size);
 
       ctx.save();
       ctx.strokeStyle = 'rgba(244, 247, 251, 0.85)';
@@ -197,6 +239,10 @@ export function createMap() {
         const width = ctx.measureText(airport.name).width;
         const placed = labelSpot(labels, width, mark.x, mark.y, size);
         labels.push(placed.box);
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(16, 24, 32, 0.8)';
+        ctx.strokeText(airport.name, placed.spot.x, placed.spot.y);
+        ctx.fillStyle = here ? '#f2c14e' : '#f4f7fb';
         ctx.fillText(airport.name, placed.spot.x, placed.spot.y);
       }
 

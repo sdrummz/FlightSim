@@ -39,19 +39,21 @@ test('trees stand on gentle ground and stay off the runway and the water', () =>
   assert.equal(offshore.length, 0);
 });
 
-test('a seeded world has high ground and water without moving its airports', () => {
+test('a seeded world has one shore and a high point, and the fields stay dry', () => {
   const world = generateWorld('look');
-  let high = -Infinity;
-  let low = Infinity;
-  for (let x = -40000; x <= 40000; x += 8000) {
-    for (let y = -40000; y <= 40000; y += 8000) {
-      const height = world.height(x, y);
-      high = Math.max(high, height);
-      low = Math.min(low, height);
-    }
+  const peak = world.terrain.peak;
+  assert.ok(world.height(peak.x, peak.y) > 150, 'peak');
+  const shore = world.terrain.shore;
+  function at(past, along) {
+    return world.height(
+      shore.cx + shore.nx * (shore.distance + past) - shore.ny * along,
+      shore.cy + shore.ny * (shore.distance + past) + shore.nx * along,
+    );
   }
-  assert.ok(high > 150, `high ${high}`);
-  assert.ok(low < 0, `low ${low}`);
+  for (const along of [-20000, 0, 20000]) {
+    assert.ok(at(4000, along) < 0, `offshore ${along}`);
+    assert.ok(at(-4000, along) > 2, `inland ${along}`);
+  }
   for (const airport of world.airports) {
     assert.equal(world.height(airport.position.x, airport.position.y), airport.elevation);
   }
