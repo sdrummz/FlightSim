@@ -7,10 +7,11 @@ const NM = 1852;
 const FT = 0.3048;
 const REGION_NM = 90;
 
-// The light jet cruises near 340 knots. Ten minutes of that is about 57 nm.
-// Legs stay at or under 55 nm, so the farthest field is still inside that flight.
-export const MIN_LEG_NM = 15;
-export const MAX_LEG_NM = 55;
+// The light jet cruises near 340 knots, so ten minutes is about 57 nm.
+// Legs sit closer than that, about 12 to 40 nm: still a real hop, still
+// one shore, and a shorter trip than the old 55 nm corner.
+export const MIN_LEG_NM = 12;
+export const MAX_LEG_NM = 40;
 
 export const LONG_RUNWAY_M = 5000 * FT;
 export const SHORT_RUNWAY_M = 3000 * FT;
@@ -233,7 +234,7 @@ function rejectPoint(rng, placed) {
       y = (rng() - 0.5) * 24 * NM;
     } else {
       const anchor = placed[Math.floor(rng() * placed.length)];
-      const distance = (16 + rng() * 28) * NM;
+      const distance = (MIN_LEG_NM + 1.5 + rng() * (MAX_LEG_NM - MIN_LEG_NM - 10)) * NM;
       const angle = rng() * Math.PI * 2;
       x = anchor.x + Math.cos(angle) * distance;
       y = anchor.y + Math.sin(angle) * distance;
@@ -245,14 +246,16 @@ function rejectPoint(rng, placed) {
 }
 
 function diamond(rng, jitter) {
-  const radius = (jitter ? 17 + rng() * 5 : 20 + rng() * 4) * NM;
+  // Neighbors sit radius * √2 apart and opposite corners sit 2 * radius apart.
+  // The fixed diamond stays inside the leg limits even at the extremes.
+  const radius = (jitter ? 14.2 + rng() * 2.4 : 16.4 + rng() * 1.1) * NM;
   const cx = (rng() - 0.5) * 16 * NM;
   const cy = (rng() - 0.5) * 16 * NM;
   const rot = rng() * Math.PI * 2;
   const points = [];
   for (let i = 0; i < 4; i += 1) {
-    const spread = jitter ? (rng() - 0.5) * 0.34 : 0;
-    const radial = jitter ? 1 + (rng() - 0.5) * 0.1 : 1;
+    const spread = jitter ? (rng() - 0.5) * 0.18 : 0;
+    const radial = jitter ? 1 + (rng() - 0.5) * 0.06 : 1;
     const angle = rot + i * (Math.PI / 2) + spread;
     points.push({
       x: cx + Math.cos(angle) * radius * radial,

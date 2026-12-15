@@ -459,6 +459,7 @@ if (!gl) {
           flaps: controls.flaps,
           gearDown: controls.gearDown,
         });
+        canvas.dataset.glError = String(drawn?.error ?? 0);
         drawPanel(panelCtx, reading, panel.clientWidth, panel.clientHeight);
         if (mapCanvas.width !== MAP_SIZE) {
           mapCanvas.width = MAP_SIZE;

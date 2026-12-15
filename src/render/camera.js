@@ -38,11 +38,27 @@ export function chaseTarget(state) {
   };
 }
 
-export const PILOT_EYE = { x: 0.55, y: -0.28, z: -0.32 };
+// Left seat, high enough to look over the glare shield. z is down.
+// The trainer sits under a high wing, the complex in a bubble, the jet
+// farther forward over a long nose.
+const PILOT_EYES = {
+  // Aft of the glare shield, close enough to the high wing that its leading edge
+  // crosses the top of the windshield without filling the view.
+  trainer: { x: 0.32, y: -0.30, z: -0.38 },
+  complex: { x: 0.84, y: -0.22, z: -0.50 },
+  jet: { x: 1.78, y: -0.26, z: -0.60 },
+};
+
+export const PILOT_EYE = PILOT_EYES.trainer;
+
+export function pilotEye(aircraft) {
+  return PILOT_EYES[aircraft?.id] ?? PILOT_EYE;
+}
 
 export function cockpitTarget(state) {
-  const lookBody = { x: PILOT_EYE.x + 16, y: PILOT_EYE.y, z: PILOT_EYE.z };
-  const eye = bodyToNed(state.attitude, PILOT_EYE);
+  const seat = pilotEye(state.aircraft);
+  const lookBody = { x: seat.x + 16, y: seat.y, z: seat.z };
+  const eye = bodyToNed(state.attitude, seat);
   const look = bodyToNed(state.attitude, lookBody);
   const up = bodyToNed(state.attitude, { x: 0, y: 0, z: -1 });
   return {

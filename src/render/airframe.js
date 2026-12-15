@@ -1,6 +1,7 @@
 // Lofted airframes in body axes: x forward, y right, z down.
 // Smooth vertex normals, so a fuselage reads as a tube and a wing as an airfoil.
-// The cockpit keeps the wing and the tail. The nose, canopy, gear, and propeller stay outside it.
+// Cockpit view keeps the wing and the tail, and adds the windshield frame,
+// the glare shield, and the nose ahead of the pilot. The cabin tube stays out.
 
 const CHORD = [0, 0.008, 0.03, 0.08, 0.16, 0.28, 0.44, 0.62, 0.78, 0.9, 1];
 
@@ -206,7 +207,7 @@ function capTip(list, upper, lower, side) {
   }
 }
 
-function addFuselage(list, stations, fallback, segments = 22, accent = null) {
+function addFuselage(list, stations, fallback, segments = 22, accent = null, caps = 'both') {
   const rings = stations.map((station, index) => {
     const next = stations[Math.min(stations.length - 1, index + 1)];
     const prev = stations[Math.max(0, index - 1)];
@@ -246,8 +247,8 @@ function addFuselage(list, stations, fallback, segments = 22, accent = null) {
       quad(list, a.p, d.p, c.p, b.p, a.n, d.n, c.n, b.n, a.color, a.uv, d.uv, c.uv, b.uv);
     }
   }
-  capRing(list, rings[0], -1);
-  capRing(list, rings[rings.length - 1], 1);
+  if (caps === 'both' || caps === 'aft') capRing(list, rings[0], -1);
+  if (caps === 'both' || caps === 'nose') capRing(list, rings[rings.length - 1], 1);
 }
 
 function capRing(list, ring, direction) {
@@ -556,6 +557,96 @@ function addOffsetFuselage(list, stations, fallback, segments, y) {
 }
 
 const GLASS = [0.08, 0.15, 0.30];
+const FRAME = [0.11, 0.12, 0.14];
+const GLARE = [0.07, 0.072, 0.075];
+
+function addDeck(list, a, b, c, d, color) {
+  const up = { x: 0, y: 0, z: -1 };
+  const down = { x: 0, y: 0, z: 1 };
+  quad(list, a, b, c, d, up, up, up, up, color, [2, 0]);
+  quad(list, a, d, c, b, down, down, down, down, color, [2, 0]);
+}
+
+function addRail(list, a, b, radius, color) {
+  addCylinder(list, a, b, radius, 6, color, 2);
+}
+
+function addTrainerCockpit(list) {
+  const cowl = [0.8, 0.76, 0.64];
+  const intake = [0.1, 0.11, 0.12];
+  const rearL = { x: 0.76, y: -0.48, z: -0.32 };
+  const rearR = { x: 0.76, y: 0.48, z: -0.32 };
+  const frontL = { x: 1.36, y: -0.4, z: -0.08 };
+  const frontR = { x: 1.36, y: 0.4, z: -0.08 };
+  addDeck(list, rearL, rearR, frontR, frontL, GLARE);
+  const bowL = { x: 1.02, y: -0.5, z: -0.98 };
+  const bowR = { x: 1.02, y: 0.5, z: -0.98 };
+  const bowC = { x: 0.88, y: 0, z: -1.08 };
+  addRail(list, frontL, bowL, 0.038, FRAME);
+  addRail(list, frontR, bowR, 0.038, FRAME);
+  addRail(list, bowL, bowC, 0.042, FRAME);
+  addRail(list, bowC, bowR, 0.042, FRAME);
+  addRail(list, bowL, { x: 0.12, y: -0.52, z: -0.78 }, 0.03, FRAME);
+  addRail(list, bowR, { x: 0.12, y: 0.52, z: -0.78 }, 0.03, FRAME);
+  addFuselage(list, [
+    { x: 1.42, ry: 0.4, rz: 0.34, cz: 0.06, color: cowl },
+    { x: 2.2, ry: 0.38, rz: 0.4, cz: 0.1, color: cowl },
+    { x: 2.75, ry: 0.24, rz: 0.26, cz: 0.12, color: cowl },
+    { x: 3.02, ry: 0.1, rz: 0.1, cz: 0.12, color: intake },
+  ], cowl, 16, null, 'nose');
+  addSpinner(list, 2.94, 3.58, 0, 0.12, 0.18, cowl);
+}
+
+function addComplexCockpit(list) {
+  const white = [0.94, 0.95, 0.93];
+  const intake = [0.12, 0.13, 0.12];
+  const rearL = { x: 1.05, y: -0.42, z: -0.36 };
+  const rearR = { x: 1.05, y: 0.42, z: -0.36 };
+  const frontL = { x: 1.62, y: -0.34, z: -0.1 };
+  const frontR = { x: 1.62, y: 0.34, z: -0.1 };
+  addDeck(list, rearL, rearR, frontR, frontL, GLARE);
+  const bowL = { x: 1.28, y: -0.46, z: -1.02 };
+  const bowR = { x: 1.28, y: 0.46, z: -1.02 };
+  const bowC = { x: 1.12, y: 0, z: -1.12 };
+  addRail(list, frontL, bowL, 0.034, FRAME);
+  addRail(list, frontR, bowR, 0.034, FRAME);
+  addRail(list, bowL, bowC, 0.038, FRAME);
+  addRail(list, bowC, bowR, 0.038, FRAME);
+  addRail(list, bowL, { x: 0.35, y: -0.48, z: -0.82 }, 0.028, FRAME);
+  addRail(list, bowR, { x: 0.35, y: 0.48, z: -0.82 }, 0.028, FRAME);
+  addFuselage(list, [
+    { x: 1.68, ry: 0.38, rz: 0.34, cz: 0.04, color: white },
+    { x: 2.4, ry: 0.32, rz: 0.32, cz: 0.07, color: white },
+    { x: 3.05, ry: 0.16, rz: 0.16, cz: 0.1, color: white },
+    { x: 3.28, ry: 0.07, rz: 0.07, cz: 0.1, color: intake },
+  ], white, 16, null, 'nose');
+  addSpinner(list, 3.16, 3.92, 0, 0.1, 0.16, white);
+}
+
+function addJetCockpit(list) {
+  const gray = [0.74, 0.77, 0.82];
+  const intake = [0.08, 0.09, 0.11];
+  const rearL = { x: 2.15, y: -0.52, z: -0.38 };
+  const rearR = { x: 2.15, y: 0.52, z: -0.38 };
+  const frontL = { x: 2.72, y: -0.42, z: -0.12 };
+  const frontR = { x: 2.72, y: 0.42, z: -0.12 };
+  addDeck(list, rearL, rearR, frontR, frontL, GLARE);
+  const bowL = { x: 2.48, y: -0.55, z: -1.02 };
+  const bowR = { x: 2.48, y: 0.55, z: -1.02 };
+  const bowC = { x: 2.32, y: 0, z: -1.12 };
+  addRail(list, frontL, bowL, 0.04, FRAME);
+  addRail(list, frontR, bowR, 0.04, FRAME);
+  addRail(list, bowL, bowC, 0.046, FRAME);
+  addRail(list, bowC, bowR, 0.046, FRAME);
+  addRail(list, bowL, { x: 1.35, y: -0.58, z: -0.86 }, 0.032, FRAME);
+  addRail(list, bowR, { x: 1.35, y: 0.58, z: -0.86 }, 0.032, FRAME);
+  addFuselage(list, [
+    { x: 2.78, ry: 0.42, rz: 0.38, cz: 0.05, color: gray },
+    { x: 3.6, ry: 0.28, rz: 0.3, cz: 0.06, color: gray },
+    { x: 4.5, ry: 0.16, rz: 0.18, cz: 0.05, color: gray },
+    { x: 5.35, ry: 0.06, rz: 0.07, cz: 0.035, color: intake },
+  ], gray, 16, null, 'nose');
+}
 
 function trainerAirframe(steps, view, options) {
   const list = [];
@@ -611,7 +702,10 @@ function trainerAirframe(steps, view, options) {
   addStrut(list, { x: 0.15, y: -2.15, z: -0.5 }, { x: -0.05, y: -0.38, z: 0.5 }, strut);
   addOrb(list, { x: 0.2, y: 5.48, z: -0.8 }, 0.06, [0.15, 0.82, 0.25], 4);
   addOrb(list, { x: 0.2, y: -5.48, z: -0.8 }, 0.06, [0.9, 0.1, 0.08], 4);
-  if (view === 'cockpit') return list;
+  if (view === 'cockpit') {
+    addTrainerCockpit(list);
+    return list;
+  }
 
   const cowl = [0.8, 0.76, 0.64];
   const intake = [0.1, 0.11, 0.12];
@@ -690,7 +784,10 @@ function complexAirframe(steps, view, options) {
   });
   addOrb(list, { x: 0.0, y: 5.55, z: 0.02 }, 0.06, [0.15, 0.82, 0.25], 4);
   addOrb(list, { x: 0.0, y: -5.55, z: 0.02 }, 0.06, [0.9, 0.1, 0.08], 4);
-  if (view === 'cockpit') return list;
+  if (view === 'cockpit') {
+    addComplexCockpit(list);
+    return list;
+  }
 
   const intake = [0.12, 0.13, 0.12];
   addFuselage(list, [
@@ -786,7 +883,10 @@ function jetAirframe(view, options) {
   }
   addOrb(list, { x: -1.05, y: 6.72, z: -0.15 }, 0.07, [0.15, 0.82, 0.25], 4);
   addOrb(list, { x: -1.05, y: -6.72, z: -0.15 }, 0.07, [0.9, 0.1, 0.08], 4);
-  if (view === 'cockpit') return list;
+  if (view === 'cockpit') {
+    addJetCockpit(list);
+    return list;
+  }
 
   const metal = [0.7, 0.73, 0.78];
   const intake = [0.08, 0.09, 0.11];

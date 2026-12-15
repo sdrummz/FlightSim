@@ -3,7 +3,8 @@ import test from 'node:test';
 import { trainer } from '../src/aircraft/trainer.js';
 import { parkedOnRunway } from '../src/game/spawn.js';
 import { fromAxisAngle, multiply } from '../src/math/quat.js';
-import { chaseTarget, cockpitTarget } from '../src/render/camera.js';
+import { chaseTarget, cockpitTarget, pilotEye } from '../src/render/camera.js';
+import { TERRAIN_LODS, TREE_RANGE, WATER_RANGE } from '../src/render/scene.js';
 import { buildTerrain, runwayCorners, terrainColor, trainerPanels } from '../src/render/mesh.js';
 import { createOrigin, nedToRender, rebaseOrigin, relativeNed } from '../src/render/origin.js';
 import { builtInWorld } from '../src/world/terrain.js';
@@ -67,10 +68,11 @@ test('a banked airplane tilts the chase camera with it', () => {
   assert.ok(Math.abs(banked.up.y) > 0.2, `banked up east ${banked.up.y}`);
 });
 
-test('the cockpit eye looks forward and the nose is hidden', () => {
+test('the cockpit eye looks forward over the nose', () => {
   const state = parkedOnRunway(trainer, builtInWorld);
   const eye = cockpitTarget(state);
-  assert.ok(eye.position.x > state.position.x + 0.4);
+  const seat = pilotEye(state.aircraft);
+  assert.ok(eye.position.x > state.position.x + seat.x - 0.05);
   assert.ok(eye.look.x > eye.position.x + 10);
   assert.ok(eye.position.z < state.position.z);
 
@@ -81,8 +83,42 @@ test('the cockpit eye looks forward and the nose is hidden', () => {
   for (let i = 0; i < chase.length; i += 11) chaseMax = Math.max(chaseMax, chase[i]);
   for (let i = 0; i < cockpit.length; i += 11) cockpitMax = Math.max(cockpitMax, cockpit[i]);
   assert.ok(chaseMax > 3);
-  assert.ok(cockpitMax < 1.2);
+  assert.ok(cockpitMax > 2.4, `nose ${cockpitMax}`);
   assert.ok(cockpit.length > 0);
+});
+
+test('terrain lod fades inside the mesh and morphs onto the next lattice', () => {
+  for (const lod of TERRAIN_LODS) {
+    assert.ok(lod.fade0 < lod.fade1, lod.name);
+    assert.ok(lod.fade1 + lod.drift < lod.half, `${lod.name} fade ${lod.fade1} drift ${lod.drift} half ${lod.half}`);
+    if (lod.morphStep) assert.equal(lod.morphStep % lod.step, 0, lod.name);
+  }
+  assert.ok(TREE_RANGE.fade1 + TREE_RANGE.drift < TREE_RANGE.half);
+  assert.ok(WATER_RANGE.fade1 + WATER_RANGE.drift < WATER_RANGE.half);
+
+  const origin = createOrigin({ x: 0, y: 0, z: -20 });
+  const mesh = buildTerrain(builtInWorld, { x: 3200, y: 1400 }, origin, 500, 25, {
+    fade0: 280,
+    morphStep: 75,
+    margin: 80,
+  });
+  let interior = 0;
+  let interiorAbs = 0;
+  let edgeDelta = 0;
+  for (let i = 0; i < mesh.vertices.length; i += 11) {
+    const east = origin.y + mesh.vertices[i];
+    const north = origin.x - mesh.vertices[i + 2];
+    const reach = Math.max(Math.abs(north - 3200), Math.abs(east - 1400));
+    const delta = Math.abs(mesh.vertices[i + 10]);
+    if (reach < 40) {
+      interior += 1;
+      interiorAbs += delta;
+    }
+    if (reach > 460) edgeDelta = Math.max(edgeDelta, delta);
+  }
+  assert.ok(interior > 0);
+  assert.ok(interiorAbs / interior < 1e-4, `interior morph ${interiorAbs / interior}`);
+  assert.ok(edgeDelta > 0.05, `edge morph ${edgeDelta}`);
 });
 
 test('terrain mesh samples follow the height function and change color with height', () => {
