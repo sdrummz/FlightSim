@@ -1,3 +1,4 @@
+import { placeCity } from './city.js';
 import { stampPads } from './terrain.js';
 
 // Seeded worlds. The built-in world stays hand-checked. This generator is a
@@ -370,11 +371,21 @@ export function generateWorld(seed) {
   const usedIds = new Set();
   const airports = assigned.map((role, index) => makeAirport(rng, role, points[index], usedIds));
   const name = `${word(rng, 2)} ${word(rng, 2)}`;
+  const heightAt = (x, y) => stampPads(terrain.base + hillHeight(terrain, x, y), x, y, airports);
+  const city = placeCity({
+    seed: text,
+    airports,
+    terrain,
+    height: heightAt,
+    rng: mulberry32(hashSeed(`${text}:city`)),
+    hashed: hashSeed(`${text}:city`),
+  });
   return {
     id: `seed:${text}`,
     name,
     seed: text,
     airports,
+    city,
     wind: { x: 0, y: 0, z: 0 },
     terrain,
     height(x, y) {

@@ -754,6 +754,10 @@ The detailed terrain reaches several kilometers, and each mesh crossfades on cam
 
 The chase camera moves with the airplane, then eases only the viewing offset, so a long frame cannot throw the airplane forward and then drag it back. Terrain, trees, and water rebuild one mesh a frame. A recenter leaves the old mesh in place and the shader shifts it, instead of rebuilding every lattice in the same frame. Cockpit view is on the centerline behind the windshield, and the nose is closed by a firewall. Trim steps are 0.005, so one click stays near level. S still pulls the nose up and W pushes it down.
 
+## Follow-on: Redford, and a lighter picture
+
+Redford is one city on the plain northeast of Harbor Field, beside the route toward North Field and clear of every runway. A generated world gets one city the same way, inland of its low field, still one shore, not a stamp across the map. The streets and buildings are a single mesh, built on a quiet frame and then shifted with the camera origin, so a flying frame still rebuilds at most one of the terrain, tree, or water meshes. The smallest noise octave came out of the sky and the ground. A steady airborne frame at 1280×720, on this machine's software renderer, measured about 4.5 ms with nothing rebuilt. S still pulls the nose up and W pushes it down.
+
 ## How to run what exists
 
 ```bash

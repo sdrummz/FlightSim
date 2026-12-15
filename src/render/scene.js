@@ -2,7 +2,7 @@ import { lookAt, multiply, perspective } from '../math/mat4.js';
 import { altitudeOf } from '../sim/frames.js';
 import { cockpitTarget, createChase, updateChase } from './camera.js';
 import { SUN_DIR } from './light.js';
-import { buildAircraft, buildField, buildRunways, buildShadow, buildTerrain, buildTrees, buildWater, VERTEX_STRIDE } from './mesh.js';
+import { buildAircraft, buildCity, buildField, buildRunways, buildShadow, buildTerrain, buildTrees, buildWater, VERTEX_STRIDE } from './mesh.js';
 import { createOrigin, nedDirectionToRender, nedToRender, rebaseOrigin } from './origin.js';
 import { SCENE_FRAG, SCENE_VERT, SKY_FRAG, SKY_VERT } from './shade.js';
 
@@ -37,6 +37,12 @@ function program(gl, vert, frag) {
     throw new Error(gl.getProgramInfoLog(result) || 'program link failed');
   }
   return result;
+}
+
+function locations(gl, shader, names) {
+  const map = {};
+  for (const name of names) map[name] = gl.getUniformLocation(shader, name);
+  return map;
 }
 
 function upload(gl, vertices, indices = null) {
@@ -82,6 +88,13 @@ export function createScene(gl, worldSource) {
   const currentWorld = () => (typeof worldSource === 'function' ? worldSource() : worldSource);
   const sky = program(gl, SKY_VERT, SKY_FRAG);
   const scene = program(gl, SCENE_VERT, SCENE_FRAG);
+  const skyLoc = locations(gl, sky, [
+    'uForward', 'uRight', 'uUp', 'uSun', 'uAspect', 'uTan', 'uAltitude', 'uTime',
+  ]);
+  const sceneLoc = locations(gl, scene, [
+    'uShift', 'uMode', 'uFade0', 'uFade1', 'uViewProj', 'uSun', 'uEye', 'uOriginEN',
+    'uFogDensity', 'uAltitude', 'uHalfWidth', 'uTime',
+  ]);
   const skyVao = gl.createVertexArray();
   gl.bindVertexArray(skyVao);
   const skyBuffer = gl.createBuffer();
@@ -97,6 +110,7 @@ export function createScene(gl, worldSource) {
   const treeMesh = upload(gl, new Float32Array(VERTEX_STRIDE));
   const waterMesh = upload(gl, new Float32Array(VERTEX_STRIDE));
   const fieldMesh = upload(gl, new Float32Array(VERTEX_STRIDE));
+  const cityMesh = upload(gl, new Float32Array(VERTEX_STRIDE));
   const runwayMesh = upload(gl, new Float32Array(VERTEX_STRIDE));
   const aircraftMesh = upload(gl, new Float32Array(VERTEX_STRIDE));
   const shadowMesh = upload(gl, new Float32Array(VERTEX_STRIDE));
@@ -114,16 +128,17 @@ export function createScene(gl, worldSource) {
   let treeOrigin = null;
   let waterOrigin = null;
   let fieldOrigin = null;
+  let cityOrigin = null;
   let initialized = false;
   let worldId = '';
   let clock = 0;
 
   function drawMesh(mesh, mode, fade0 = 0, fade1 = 0, builtOrigin = null) {
     const shift = builtOrigin ? nedToRender(builtOrigin, origin) : { x: 0, y: 0, z: 0 };
-    gl.uniform3f(gl.getUniformLocation(scene, 'uShift'), shift.x, shift.y, shift.z);
-    gl.uniform1i(gl.getUniformLocation(scene, 'uMode'), mode);
-    gl.uniform1f(gl.getUniformLocation(scene, 'uFade0'), fade0);
-    gl.uniform1f(gl.getUniformLocation(scene, 'uFade1'), fade1);
+    gl.uniform3f(sceneLoc.uShift, shift.x, shift.y, shift.z);
+    gl.uniform1i(sceneLoc.uMode, mode);
+    gl.uniform1f(sceneLoc.uFade0, fade0);
+    gl.uniform1f(sceneLoc.uFade1, fade1);
     gl.bindVertexArray(mesh.vao);
     if (mesh.indexed) gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_INT, 0);
     else gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
@@ -144,8 +159,9 @@ export function createScene(gl, worldSource) {
       treeOrigin = null;
       waterOrigin = null;
       fieldOrigin = null;
+      cityOrigin = null;
       initialized = false;
-      for (const mesh of [terrainMesh, midMesh, farMesh, treeMesh, waterMesh, fieldMesh, runwayMesh]) {
+      for (const mesh of [terrainMesh, midMesh, farMesh, treeMesh, waterMesh, fieldMesh, cityMesh, runwayMesh]) {
         mesh.count = 0;
       }
     }
@@ -166,8 +182,10 @@ export function createScene(gl, worldSource) {
       : 1e12);
     const [nearLod, midLod, farLod] = TERRAIN_LODS;
     const jobs = [];
+    let rebuilt = null;
     if (driftOf(nearCenter) > nearLod.drift) {
       jobs.push({
+        name: 'near',
         distance: driftOf(nearCenter) / nearLod.drift,
         run: () => {
           const near = buildTerrain(world, state.position, origin, nearLod.half, nearLod.step, {
@@ -183,6 +201,7 @@ export function createScene(gl, worldSource) {
     }
     if (driftOf(midCenter) > midLod.drift) {
       jobs.push({
+        name: 'mid',
         distance: driftOf(midCenter) / midLod.drift,
         run: () => {
           const mid = buildTerrain(world, state.position, origin, midLod.half, midLod.step, {
@@ -198,6 +217,7 @@ export function createScene(gl, worldSource) {
     }
     if (driftOf(farCenter) > farLod.drift) {
       jobs.push({
+        name: 'far',
         distance: driftOf(farCenter) / farLod.drift,
         run: () => {
           const far = buildTerrain(world, state.position, origin, farLod.half, farLod.step, {
@@ -213,6 +233,7 @@ export function createScene(gl, worldSource) {
     }
     if (driftOf(treeCenter) > TREE_RANGE.drift) {
       jobs.push({
+        name: 'trees',
         distance: driftOf(treeCenter) / TREE_RANGE.drift,
         run: () => {
           const trees = buildTrees(world, state.position, origin, TREE_RANGE.half, TREE_RANGE.step);
@@ -224,6 +245,7 @@ export function createScene(gl, worldSource) {
     }
     if (driftOf(waterCenter) > WATER_RANGE.drift) {
       jobs.push({
+        name: 'water',
         distance: driftOf(waterCenter) / WATER_RANGE.drift,
         run: () => {
           const water = buildWater(world, state.position, origin, WATER_RANGE.half, WATER_RANGE.step);
@@ -233,8 +255,19 @@ export function createScene(gl, worldSource) {
         },
       });
     }
+    if (!cityOrigin) {
+      jobs.push({
+        name: 'city',
+        distance: 0.5,
+        run: () => {
+          refresh(gl, cityMesh, buildCity(world, origin).vertices);
+          cityOrigin = origin;
+        },
+      });
+    }
     if (jobs.length) {
       jobs.sort((a, b) => b.distance - a.distance);
+      rebuilt = jobs[0].name ?? 'mesh';
       jobs[0].run();
     }
     if (!fieldOrigin) {
@@ -290,27 +323,27 @@ export function createScene(gl, worldSource) {
     const altitude = altitudeOf(state.position);
     gl.useProgram(sky);
     gl.bindVertexArray(skyVao);
-    gl.uniform3f(gl.getUniformLocation(sky, 'uForward'), forward.x, forward.y, forward.z);
-    gl.uniform3f(gl.getUniformLocation(sky, 'uRight'), right.x, right.y, right.z);
-    gl.uniform3f(gl.getUniformLocation(sky, 'uUp'), camUp.x, camUp.y, camUp.z);
-    gl.uniform3f(gl.getUniformLocation(sky, 'uSun'), SUN_DIR.x, SUN_DIR.y, SUN_DIR.z);
-    gl.uniform1f(gl.getUniformLocation(sky, 'uAspect'), aspect);
-    gl.uniform1f(gl.getUniformLocation(sky, 'uTan'), Math.tan(fov / 2));
-    gl.uniform1f(gl.getUniformLocation(sky, 'uAltitude'), altitude);
-    gl.uniform1f(gl.getUniformLocation(sky, 'uTime'), clock);
+    gl.uniform3f(skyLoc.uForward, forward.x, forward.y, forward.z);
+    gl.uniform3f(skyLoc.uRight, right.x, right.y, right.z);
+    gl.uniform3f(skyLoc.uUp, camUp.x, camUp.y, camUp.z);
+    gl.uniform3f(skyLoc.uSun, SUN_DIR.x, SUN_DIR.y, SUN_DIR.z);
+    gl.uniform1f(skyLoc.uAspect, aspect);
+    gl.uniform1f(skyLoc.uTan, Math.tan(fov / 2));
+    gl.uniform1f(skyLoc.uAltitude, altitude);
+    gl.uniform1f(skyLoc.uTime, clock);
     gl.depthMask(false);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.depthMask(true);
 
     gl.useProgram(scene);
-    gl.uniformMatrix4fv(gl.getUniformLocation(scene, 'uViewProj'), false, viewProj);
-    gl.uniform3f(gl.getUniformLocation(scene, 'uSun'), SUN_DIR.x, SUN_DIR.y, SUN_DIR.z);
-    gl.uniform3f(gl.getUniformLocation(scene, 'uEye'), eye.x, eye.y, eye.z);
-    gl.uniform2f(gl.getUniformLocation(scene, 'uOriginEN'), origin.y, origin.x);
-    gl.uniform1f(gl.getUniformLocation(scene, 'uFogDensity'), 0.000078);
-    gl.uniform1f(gl.getUniformLocation(scene, 'uAltitude'), altitude);
-    gl.uniform1f(gl.getUniformLocation(scene, 'uHalfWidth'), runwayWidth / 2);
-    gl.uniform1f(gl.getUniformLocation(scene, 'uTime'), clock);
+    gl.uniformMatrix4fv(sceneLoc.uViewProj, false, viewProj);
+    gl.uniform3f(sceneLoc.uSun, SUN_DIR.x, SUN_DIR.y, SUN_DIR.z);
+    gl.uniform3f(sceneLoc.uEye, eye.x, eye.y, eye.z);
+    gl.uniform2f(sceneLoc.uOriginEN, origin.y, origin.x);
+    gl.uniform1f(sceneLoc.uFogDensity, 0.000078);
+    gl.uniform1f(sceneLoc.uAltitude, altitude);
+    gl.uniform1f(sceneLoc.uHalfWidth, runwayWidth / 2);
+    gl.uniform1f(sceneLoc.uTime, clock);
     clock += Math.min(Math.max(dt, 0), 0.05);
 
     const [nearLodDraw, midLodDraw, farLodDraw] = TERRAIN_LODS;
@@ -324,6 +357,7 @@ export function createScene(gl, worldSource) {
     gl.disable(gl.POLYGON_OFFSET_FILL);
     drawMesh(terrainMesh, 0, nearLodDraw.fade0, nearLodDraw.fade1, nearOrigin);
     gl.disable(gl.BLEND);
+    drawMesh(cityMesh, 7, 0, 0, cityOrigin);
     drawMesh(fieldMesh, 4, 0, 0, fieldOrigin);
     drawMesh(runwayMesh, 1, 0, 0, fieldOrigin);
     gl.enable(gl.BLEND);
@@ -343,6 +377,7 @@ export function createScene(gl, worldSource) {
       origin: { ...origin },
       camera: { ...pose.position },
       view,
+      rebuilt,
       error: gl.getError(),
     };
   }
