@@ -1,7 +1,7 @@
 // Lofted airframes in body axes: x forward, y right, z down.
 // Smooth vertex normals, so a fuselage reads as a tube and a wing as an airfoil.
-// Cockpit view keeps the wing and the tail, and adds the windshield frame,
-// the glare shield, and the nose ahead of the pilot. The cabin tube stays out.
+// Cockpit view keeps the wing and the tail, and adds a centered windshield,
+// a glare shield, and a nose closed by a firewall. The cabin tube stays out.
 
 const CHORD = [0, 0.008, 0.03, 0.08, 0.16, 0.28, 0.44, 0.62, 0.78, 0.9, 1];
 
@@ -571,81 +571,72 @@ function addRail(list, a, b, radius, color) {
   addCylinder(list, a, b, radius, 6, color, 2);
 }
 
+// Windshield framing sits forward of the pilot. Posts that sweep back to the
+// seat fill the view, so every rail stays ahead of the eye.
+function addScreen(list, spec) {
+  const gy = spec.glareY;
+  const rearL = { x: spec.x0, y: -gy, z: spec.zGlare };
+  const rearR = { x: spec.x0, y: gy, z: spec.zGlare };
+  const frontL = { x: spec.x1, y: -gy, z: spec.zGlare };
+  const frontR = { x: spec.x1, y: gy, z: spec.zGlare };
+  addDeck(list, rearL, rearR, frontR, frontL, GLARE);
+  const postL = { x: spec.x1, y: -spec.y, z: spec.zSill };
+  const postR = { x: spec.x1, y: spec.y, z: spec.zSill };
+  const topL = { x: spec.x1, y: -spec.y, z: spec.zBrow };
+  const topR = { x: spec.x1, y: spec.y, z: spec.zBrow };
+  const crown = { x: spec.x1 + spec.rake, y: 0, z: spec.zBrow - spec.crown };
+  const radius = 0.016;
+  addRail(list, postL, topL, radius, FRAME);
+  addRail(list, postR, topR, radius, FRAME);
+  addRail(list, topL, crown, radius, FRAME);
+  addRail(list, crown, topR, radius, FRAME);
+}
+
 function addTrainerCockpit(list) {
   const cowl = [0.8, 0.76, 0.64];
   const intake = [0.1, 0.11, 0.12];
-  const rearL = { x: 0.76, y: -0.48, z: -0.32 };
-  const rearR = { x: 0.76, y: 0.48, z: -0.32 };
-  const frontL = { x: 1.36, y: -0.4, z: -0.08 };
-  const frontR = { x: 1.36, y: 0.4, z: -0.08 };
-  addDeck(list, rearL, rearR, frontR, frontL, GLARE);
-  const bowL = { x: 1.02, y: -0.5, z: -0.98 };
-  const bowR = { x: 1.02, y: 0.5, z: -0.98 };
-  const bowC = { x: 0.88, y: 0, z: -1.08 };
-  addRail(list, frontL, bowL, 0.038, FRAME);
-  addRail(list, frontR, bowR, 0.038, FRAME);
-  addRail(list, bowL, bowC, 0.042, FRAME);
-  addRail(list, bowC, bowR, 0.042, FRAME);
-  addRail(list, bowL, { x: 0.12, y: -0.52, z: -0.78 }, 0.03, FRAME);
-  addRail(list, bowR, { x: 0.12, y: 0.52, z: -0.78 }, 0.03, FRAME);
+  addScreen(list, {
+    x0: 1.02, x1: 1.28, y: 0.58, glareY: 0.24,
+    zGlare: -0.22, zSill: -0.05, zBrow: -0.98, rake: 0.04, crown: 0.06,
+  });
   addFuselage(list, [
-    { x: 1.42, ry: 0.4, rz: 0.34, cz: 0.06, color: cowl },
-    { x: 2.2, ry: 0.38, rz: 0.4, cz: 0.1, color: cowl },
+    { x: 1.42, ry: 0.4, rz: 0.32, cz: 0.08, color: cowl },
+    { x: 2.2, ry: 0.38, rz: 0.38, cz: 0.1, color: cowl },
     { x: 2.75, ry: 0.24, rz: 0.26, cz: 0.12, color: cowl },
     { x: 3.02, ry: 0.1, rz: 0.1, cz: 0.12, color: intake },
-  ], cowl, 16, null, 'nose');
+  ], cowl, 16, null, 'both');
   addSpinner(list, 2.94, 3.58, 0, 0.12, 0.18, cowl);
 }
 
 function addComplexCockpit(list) {
   const white = [0.94, 0.95, 0.93];
   const intake = [0.12, 0.13, 0.12];
-  const rearL = { x: 1.05, y: -0.42, z: -0.36 };
-  const rearR = { x: 1.05, y: 0.42, z: -0.36 };
-  const frontL = { x: 1.62, y: -0.34, z: -0.1 };
-  const frontR = { x: 1.62, y: 0.34, z: -0.1 };
-  addDeck(list, rearL, rearR, frontR, frontL, GLARE);
-  const bowL = { x: 1.28, y: -0.46, z: -1.02 };
-  const bowR = { x: 1.28, y: 0.46, z: -1.02 };
-  const bowC = { x: 1.12, y: 0, z: -1.12 };
-  addRail(list, frontL, bowL, 0.034, FRAME);
-  addRail(list, frontR, bowR, 0.034, FRAME);
-  addRail(list, bowL, bowC, 0.038, FRAME);
-  addRail(list, bowC, bowR, 0.038, FRAME);
-  addRail(list, bowL, { x: 0.35, y: -0.48, z: -0.82 }, 0.028, FRAME);
-  addRail(list, bowR, { x: 0.35, y: 0.48, z: -0.82 }, 0.028, FRAME);
+  addScreen(list, {
+    x0: 1.2, x1: 1.52, y: 0.52, glareY: 0.22,
+    zGlare: -0.2, zSill: -0.02, zBrow: -1.06, rake: 0.02, crown: 0.12,
+  });
   addFuselage(list, [
-    { x: 1.68, ry: 0.38, rz: 0.34, cz: 0.04, color: white },
-    { x: 2.4, ry: 0.32, rz: 0.32, cz: 0.07, color: white },
+    { x: 1.68, ry: 0.36, rz: 0.3, cz: 0.06, color: white },
+    { x: 2.4, ry: 0.32, rz: 0.3, cz: 0.08, color: white },
     { x: 3.05, ry: 0.16, rz: 0.16, cz: 0.1, color: white },
     { x: 3.28, ry: 0.07, rz: 0.07, cz: 0.1, color: intake },
-  ], white, 16, null, 'nose');
+  ], white, 16, null, 'both');
   addSpinner(list, 3.16, 3.92, 0, 0.1, 0.16, white);
 }
 
 function addJetCockpit(list) {
   const gray = [0.74, 0.77, 0.82];
   const intake = [0.08, 0.09, 0.11];
-  const rearL = { x: 2.15, y: -0.52, z: -0.38 };
-  const rearR = { x: 2.15, y: 0.52, z: -0.38 };
-  const frontL = { x: 2.72, y: -0.42, z: -0.12 };
-  const frontR = { x: 2.72, y: 0.42, z: -0.12 };
-  addDeck(list, rearL, rearR, frontR, frontL, GLARE);
-  const bowL = { x: 2.48, y: -0.55, z: -1.02 };
-  const bowR = { x: 2.48, y: 0.55, z: -1.02 };
-  const bowC = { x: 2.32, y: 0, z: -1.12 };
-  addRail(list, frontL, bowL, 0.04, FRAME);
-  addRail(list, frontR, bowR, 0.04, FRAME);
-  addRail(list, bowL, bowC, 0.046, FRAME);
-  addRail(list, bowC, bowR, 0.046, FRAME);
-  addRail(list, bowL, { x: 1.35, y: -0.58, z: -0.86 }, 0.032, FRAME);
-  addRail(list, bowR, { x: 1.35, y: 0.58, z: -0.86 }, 0.032, FRAME);
+  addScreen(list, {
+    x0: 1.95, x1: 2.4, y: 0.5, glareY: 0.2,
+    zGlare: -0.22, zSill: -0.08, zBrow: -0.88, rake: 0.22, crown: 0.02,
+  });
   addFuselage(list, [
-    { x: 2.78, ry: 0.42, rz: 0.38, cz: 0.05, color: gray },
-    { x: 3.6, ry: 0.28, rz: 0.3, cz: 0.06, color: gray },
-    { x: 4.5, ry: 0.16, rz: 0.18, cz: 0.05, color: gray },
+    { x: 2.7, ry: 0.4, rz: 0.32, cz: 0.08, color: gray },
+    { x: 3.6, ry: 0.28, rz: 0.28, cz: 0.07, color: gray },
+    { x: 4.5, ry: 0.16, rz: 0.16, cz: 0.05, color: gray },
     { x: 5.35, ry: 0.06, rz: 0.07, cz: 0.035, color: intake },
-  ], gray, 16, null, 'nose');
+  ], gray, 16, null, 'both');
 }
 
 function trainerAirframe(steps, view, options) {
