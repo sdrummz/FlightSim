@@ -30,11 +30,17 @@ export const trainer = {
   inducedDrag: 0.048,
   cm0: 0.04,
   cmAlpha: -0.72,
-  cmElevator: 1.15,
+  // Enough to rotate and to reach a 1G stall. The wings-level stick
+  // does not use this raw: pitchHold parks the nose before the break.
+  cmElevator: 0.72,
   cmQ: -14,
-  // Grows with the square of pitch rate, so a hard pull cannot snap
-  // through the stall. Negligible in the phugoid.
-  cmQQ: -10000,
+  cmQQ: -6000,
+  // Metres per second. At this speed a full stick is the whole elevator.
+  // Faster than this, the stick softens so a cruise hold does not zoom
+  // through the stall. pitchHold is the wings-level attitude a full
+  // stick seeks, in radians.
+  pitchSchedule: 32,
+  pitchHold: 18 * Math.PI / 180,
   cmStall: -0.18,
   cyBeta: -0.55,
   cyRudder: 0.12,

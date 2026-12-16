@@ -768,7 +768,11 @@ The picture control defaults to Balanced. Sharp keeps the old cap of 2 device pi
 
 The fighter uses the same force build as the other airplanes. It is heavier, faster, and shorter-coupled: about 145 knots clean, 128 knots with landing flaps, and a 420 knot cruise that trims on military power. Detents 0 through 8 are that dry rating. Detents 9 and 10 are afterburner, and full afterburner exceeds weight at sea level. Wave drag comes in past Mach 0.82 so a level dash does not run away through the envelope. Realistic mode still breaks on a firm stall, spools the engine, and can end the flight on 9 G or on overspeed. The cockpit stays on the centerline behind a closed nose. S still pulls the nose up and W pushes it down.
 
-Pitch and roll damping on the fighter were light for its speed, so a held pull ran the nose through the stall and the break mushed it out, and a full-stick roll departed before a split-S could finish. Stiffer fighter damping lets a loop and a split-S complete from a normal entry. Flown too slow, it still stalls. The trainer, complex single, and light jet are unchanged.
+Pitch and roll damping on the fighter were light for its speed, so a held pull ran the nose through the stall and the break mushed it out, and a full-stick roll departed before a split-S could finish. Stiffer fighter damping lets a loop and a split-S complete from a normal entry. Flown too slow, it still stalls.
+
+## Follow-on: a held stick settles
+
+Full aft used to trim near 90° of angle of attack. The wing sat stalled, the nose broke, and the dive zoomed into the next stall. On the trainer, complex, and jet, a wings-level stick now seeks a pitch attitude and parks just short of the stall, so a held S or W settles instead of porpoising. A half-second press still moves the nose and does not stall. Inverted, that hold is off, so a split-S still finishes. The fighter has no attitude hold: a held pull remains the loop. Trim steps stay 0.005. S pulls the nose up and W pushes it down.
 
 ## How to run what exists
 

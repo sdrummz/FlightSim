@@ -30,11 +30,13 @@ export const complex = {
   cdGear: 0.02,
   cm0: 0.025,
   cmAlpha: -0.58,
-  cmElevator: 1.05,
+  // Enough to rotate and to reach a 1G stall. A held stick is
+  // limited by pitchHold, not by this moment.
+  cmElevator: 0.48,
   cmQ: -12,
-  // Grows with the square of pitch rate, so a hard pull cannot snap
-  // through the stall. Negligible in the phugoid.
-  cmQQ: -14000,
+  cmQQ: -8000,
+  pitchSchedule: 38,
+  pitchHold: 16 * Math.PI / 180,
   cmStall: -0.22,
   cyBeta: -0.48,
   cyRudder: 0.14,
