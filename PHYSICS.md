@@ -22,7 +22,7 @@ Control numbers stored on the airplane are pilot intent, not textbook surface de
 - Thrust is detents 0 through 10. Detent 0 is zero thrust in every difficulty. The arrow keys and the triggers step the same lever.
 - Flaps cycle clean, takeoff, landing, then clean. V toggles the jet speedbrake. The trainer has no speedbrake, and its gear is fixed.
 
-Surface commands move toward the target at about 2.5 per second and spring back faster. That rate is the same in every difficulty.
+Roll and yaw move toward the stick at about 2.5 per second. Pitch moves at about 1 per second, so a brief press is a small elevator change instead of a full-aft stall. All three spring back faster. The rates are the same in every difficulty.
 
 ## Wind
 
@@ -38,7 +38,7 @@ One data object, the same tests. If it cannot trim, the numbers are wrong and it
 2. `CLα` from a lifting-line estimate. Cruise angle of attack should be a few degrees.
 3. `CD0` and the induced-drag factor so cruise thrust and lift-to-drag match the cruise target. Retractable gear adds `cdGear` only while it is down. The jet speedbrake adds its own drag increment on top.
 4. `Cmα` negative. The jet's static margin is looser than the trainer's. A pitch pulse must return toward trim. Past the stall, the moment unloads angle of attack from either side, and a held stick cannot pin a deep stall. That is what lets a half-roll and a pull finish.
-5. `Cmq` so the trainer's short-period motion dies in about a second.
+5. `Cmq` so the trainer's short-period motion dies in about a second. `Cmqq` opposes a fast pitch rate without changing that slow motion, so a pull does not snap through the stall.
 6. Lateral derivatives until roll and yaw signs are right, adverse yaw is mild in normal mode, and the nose settles after a rudder kick.
 7. Thrust until takeoff roll and climb are in the right neighborhood. Order of magnitude is the bar.
 

@@ -105,7 +105,11 @@ export function pitchingCoefficient(aircraft, alpha, elevator, qHat, flaps = 'cl
     + aircraft.cmAlpha * alpha
     + aircraft.cmElevator * elevator
     + deltas.cm
-    + aircraft.cmQ * qHat;
+    + aircraft.cmQ * qHat
+    // Linear Cmq that would stop a cruise pull from running through the
+    // stall also stretches the phugoid. This term is negligible at that
+    // slow rate and opposes the nose only once it is moving quickly.
+    + (aircraft.cmQQ ?? 0) * qHat * Math.abs(qHat);
   if (fidelity?.extraPitchDamping) cm += aircraft.cmQ * 0.8 * qHat;
   const over = Math.abs(alpha) - aircraft.alphaStall;
   if (over > 0) {

@@ -7,6 +7,12 @@ import { cycleFlaps } from '../sim/flaps.js';
 
 export const SURFACE_RATE = 2.5;
 export const SURFACE_RETURN = 4;
+// Pitch travels slower than roll and yaw. Full elevator in under half a
+// second put every airplane through the stall while the nose was still
+// level, and the stall break then dropped it. One second to the stop
+// makes a brief press a small pitch change. Release still uses the
+// faster spring rate.
+export const PITCH_RATE = 1;
 export const DETENT_REPEAT = 0.12;
 // A click of 0.05 pitched the trainer through several hundred feet a minute.
 // 0.005 is small enough that one tap stays near level.
@@ -84,6 +90,7 @@ export function stepKeyboard(keyboard, dt, aircraft = {}, pad = null) {
     controls.elevator,
     mixTarget(axisTarget(down.has('KeyW'), down.has('KeyS')), pad?.elevator ?? 0),
     dt,
+    PITCH_RATE,
   );
   controls.aileron = moveToward(
     controls.aileron,
@@ -166,10 +173,10 @@ function axisTarget(negative, positive) {
   return 0;
 }
 
-function moveToward(value, target, dt) {
+function moveToward(value, target, dt, rate = SURFACE_RATE) {
   if (target == null) return value;
-  const rate = target === 0 ? SURFACE_RETURN : SURFACE_RATE;
-  const step = rate * Math.max(0, dt);
+  const speed = target === 0 ? SURFACE_RETURN : rate;
+  const step = speed * Math.max(0, dt);
   const delta = target - value;
   if (Math.abs(delta) <= step) return target;
   return value + Math.sign(delta) * step;

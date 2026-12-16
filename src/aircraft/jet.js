@@ -33,6 +33,9 @@ export const jet = {
   cmAlpha: -0.42,
   cmElevator: 0.85,
   cmQ: -9,
+  // Grows with the square of pitch rate, so a hard pull cannot snap
+  // through the stall. Negligible in the phugoid.
+  cmQQ: -25000,
   cmStall: -0.16,
   cyBeta: -0.42,
   cyRudder: 0.1,
