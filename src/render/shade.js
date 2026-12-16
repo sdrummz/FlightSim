@@ -284,6 +284,13 @@ void main() {
     return;
   }
 
+  if (uMode == 8) {
+    float disc = 1.0 - smoothstep(0.12, 0.5, length(vUv - vec2(0.5)));
+    float alpha = vColor.r * disc * (1.0 - fog * 0.35);
+    fragColor = vec4(0.73, 0.64, 0.50, alpha);
+    return;
+  }
+
   if (uMode == 2) {
     float depth = clamp(vUv.x, 0.0, 1.0);
     vec2 g = waveGrad(vPos.xz, uTime);

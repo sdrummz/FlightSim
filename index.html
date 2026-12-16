@@ -221,6 +221,16 @@
       white-space: pre-line;
       margin: 0 0 16px;
     }
+
+    #impact {
+      position: fixed;
+      inset: 0;
+      z-index: 4;
+      pointer-events: none;
+      opacity: 0;
+      background:
+        radial-gradient(circle at 50% 62%, rgba(255, 236, 214, 0.92), rgba(120, 52, 22, 0.28) 38%, rgba(0, 0, 0, 0) 68%);
+    }
   </style>
 </head>
 <body>
@@ -228,6 +238,7 @@
   <canvas id="map" width="220" height="220" hidden></canvas>
   <canvas id="panel" hidden></canvas>
   <p id="status" hidden></p>
+  <div id="impact"></div>
 
   <div id="home">
     <div class="sheet">
@@ -245,6 +256,14 @@
         <label><input type="radio" name="fidelity" id="fidelity-arcade" value="arcade"> Arcade</label>
         <label><input type="radio" name="fidelity" id="fidelity-normal" value="normal" checked> Normal</label>
         <label><input type="radio" name="fidelity" id="fidelity-realistic" value="realistic"> Realistic</label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Picture</legend>
+        <label><input type="radio" name="picture" value="sharp"> Sharp</label>
+        <label><input type="radio" name="picture" value="balanced" checked> Balanced</label>
+        <label><input type="radio" name="picture" value="cool"> Cool</label>
+        <p class="hint">Balanced is the default. On a Retina screen it draws under half as many pixels as Sharp. Cool also holds the view near 30 frames a second. A paused flight keeps the last frame instead of redrawing it.</p>
       </fieldset>
 
       <fieldset>

@@ -113,13 +113,21 @@ test('retry starts the same flight and a crash shows its reason', () => {
   session.flight.state.crashed = true;
   session.flight.state.crashReason = 'wing strike';
   observeFlight(session, session.flight.state, trainer);
-  assert.equal(session.phase, 'report');
+  assert.equal(session.phase, 'crashing');
   assert.equal(session.card.kind, 'crash');
   assert.equal(session.card.reason, 'wing strike');
+  assert.equal(session.crash.reason, 'wing strike');
+
+  session.flight.state.crashReason = 'overspeed';
+  session.phase = 'flying';
+  observeFlight(session, session.flight.state, trainer);
+  assert.equal(session.phase, 'report');
+  assert.equal(session.card.reason, 'overspeed');
 
   restartFlight(session);
   assert.equal(session.phase, 'flying');
   assert.equal(session.card, null);
+  assert.equal(session.crash, null);
   assert.equal(session.choices.mode, 'cross');
   assert.equal(session.flight.state.crashed, undefined);
   assert.equal(session.flight.controls.detent, 0);
