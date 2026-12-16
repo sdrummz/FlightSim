@@ -764,6 +764,10 @@ A descent past the gear limit, or a wing striking the ground, holds the view for
 
 The picture control defaults to Balanced. Sharp keeps the old cap of 2 device pixels. Balanced caps a Retina buffer at 1.35, which is under half the pixels, and Cool is one pixel per CSS pixel at about 30 frames a second. The paused menu keeps the last frame. Heat on a fanless laptop is still mostly that full-screen shader running every refresh; fewer pixels is the lever that actually changes it. S still pulls the nose up and W pushes it down.
 
+## Follow-on: a light fighter
+
+The fighter uses the same force build as the other airplanes. It is heavier, faster, and shorter-coupled: about 145 knots clean, 128 knots with landing flaps, and a 420 knot cruise that trims on military power. Detents 0 through 8 are that dry rating. Detents 9 and 10 are afterburner, and full afterburner exceeds weight at sea level. Wave drag comes in past Mach 0.82 so a level dash does not run away through the envelope. Realistic mode still breaks on a firm stall, spools the engine, and can end the flight on 9 G or on overspeed. The cockpit stays on the centerline behind a closed nose. S still pulls the nose up and W pushes it down.
+
 ## How to run what exists
 
 ```bash

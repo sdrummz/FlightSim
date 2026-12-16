@@ -4,6 +4,7 @@ import { pilotEye } from '../src/render/camera.js';
 import { aircraftPanels, terrainColor, treeSites } from '../src/render/mesh.js';
 import { trainer } from '../src/aircraft/trainer.js';
 import { complex } from '../src/aircraft/complex.js';
+import { fighter } from '../src/aircraft/fighter.js';
 import { jet } from '../src/aircraft/jet.js';
 import { harbor } from '../src/world/airports.js';
 import { generateWorld } from '../src/world/generate.js';
@@ -61,7 +62,7 @@ test('a seeded world has one shore and a high point, and the fields stay dry', (
 });
 
 test('each airplane has a canopy in chase and a windshield, glare shield, and nose in the cockpit', () => {
-  for (const aircraft of [trainer, complex, jet]) {
+  for (const aircraft of [trainer, complex, jet, fighter]) {
     const chase = aircraftPanels(aircraft, 0, 'chase');
     const cockpit = aircraftPanels(aircraft, 0, 'cockpit');
     assert.ok(chase.length > cockpit.length, aircraft.id);
