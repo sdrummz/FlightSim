@@ -11,7 +11,7 @@ import { waveDragIncrement } from '../src/sim/aero.js';
 import { atmosphere, machNumber, speedOfSound } from '../src/sim/atmosphere.js';
 import { longitudinalForces } from '../src/sim/aero.js';
 import { GRAVITY } from '../src/sim/eom.js';
-import { altitudeOf, bodyToNed, pitchOf } from '../src/sim/frames.js';
+import { altitudeOf, bankOf, bodyToNed, headingOf, pitchOf } from '../src/sim/frames.js';
 import { envelopeEvent } from '../src/sim/ground.js';
 import { step } from '../src/sim/integrate.js';
 import { engineThrust } from '../src/sim/propulsion.js';
@@ -173,6 +173,108 @@ test('the fighter lifts off in a shorter run than the light jet', () => {
   const jetRoll = groundRoll(jet);
   assert.ok(fighterRoll.roll > 80, JSON.stringify(fighterRoll));
   assert.ok(fighterRoll.roll < jetRoll.roll - 150, JSON.stringify({ fighterRoll, jetRoll }));
+});
+
+function wrap(angle) {
+  let value = angle;
+  while (value > Math.PI) value -= 2 * Math.PI;
+  while (value < -Math.PI) value += 2 * Math.PI;
+  return value;
+}
+
+test('a full aft stick finishes a loop and a split-S without the nose mushing out', () => {
+  const trimmed = trim(fighter, 360 * KNOT, 2500, 'clean', false);
+  let state = trimmed.state;
+  const pull = {
+    aircraft: fighter,
+    fidelity: 'normal',
+    thrust: 1,
+    elevator: 1,
+    aileron: 0,
+    rudder: 0,
+    flaps: 'clean',
+    gearDown: false,
+  };
+  let maxAlpha = 0;
+  let maxPitch = -Infinity;
+  let minPitch = Infinity;
+  let maxG = 0;
+  let minSpeed = Infinity;
+  let looped = false;
+  for (let i = 0; i < Math.round(42 / FIXED_DT); i += 1) {
+    const forces = longitudinalForces(state, fighter, pull);
+    maxAlpha = Math.max(maxAlpha, Math.abs(forces.alpha));
+    maxG = Math.max(maxG, state.loadFactor ?? 0);
+    const speed = Math.hypot(state.velocity.x, state.velocity.y, state.velocity.z);
+    minSpeed = Math.min(minSpeed, speed);
+    const pitch = pitchOf(state.attitude);
+    const bank = bankOf(state.attitude);
+    maxPitch = Math.max(maxPitch, pitch);
+    minPitch = Math.min(minPitch, pitch);
+    state = step(state, FIXED_DT, pull);
+    assert.equal(state.crashed, undefined);
+    assert.ok(Number.isFinite(speed));
+    if (
+      i * FIXED_DT > 8
+      && maxPitch > 75 * Math.PI / 180
+      && minPitch < -60 * Math.PI / 180
+      && Math.abs(pitch) < 20 * Math.PI / 180
+      && Math.abs(bank) < 25 * Math.PI / 180
+      && speed > fighter.stallSpeed
+    ) {
+      looped = true;
+      break;
+    }
+  }
+  assert.equal(looped, true);
+  assert.ok(maxAlpha < 32 * Math.PI / 180, `loop alpha ${maxAlpha}`);
+  assert.ok(maxG > 3, `loop load ${maxG}`);
+  assert.ok(minSpeed > fighter.stallSpeed, `loop min speed ${minSpeed}`);
+
+  const entry = trim(fighter, 300 * KNOT, 3200, 'clean', false);
+  state = entry.state;
+  const base = {
+    aircraft: fighter,
+    fidelity: 'normal',
+    thrust: 0.85,
+    flaps: 'clean',
+    gearDown: false,
+    rudder: 0,
+  };
+  let inputs = { ...base, elevator: entry.elevator, aileron: 1 };
+  let rolled = false;
+  let startHeading = 0;
+  let startAltitude = 0;
+  maxAlpha = 0;
+  minPitch = pitchOf(state.attitude);
+  let finished = false;
+  for (let i = 0; i < Math.round(16 / FIXED_DT); i += 1) {
+    const forces = longitudinalForces(state, fighter, inputs);
+    maxAlpha = Math.max(maxAlpha, Math.abs(forces.alpha));
+    minPitch = Math.min(minPitch, pitchOf(state.attitude));
+    state = step(state, FIXED_DT, inputs);
+    assert.equal(state.crashed, undefined);
+    const speed = Math.hypot(state.velocity.x, state.velocity.y, state.velocity.z);
+    if (!rolled && Math.abs(Math.abs(bankOf(state.attitude)) - Math.PI) < 12 * Math.PI / 180) {
+      rolled = true;
+      startHeading = headingOf(state.attitude);
+      startAltitude = altitudeOf(state.position);
+      inputs = { ...base, elevator: 1, aileron: 0 };
+    }
+    if (!rolled) continue;
+    const turn = Math.abs(wrap(headingOf(state.attitude) - startHeading));
+    const drop = startAltitude - altitudeOf(state.position);
+    const bank = Math.abs(bankOf(state.attitude));
+    const pitch = pitchOf(state.attitude);
+    if (turn > 150 * Math.PI / 180 && bank < 25 * Math.PI / 180 && drop > 80 && speed > fighter.stallSpeed && Math.abs(pitch) < 25 * Math.PI / 180) {
+      finished = true;
+      break;
+    }
+  }
+  assert.equal(rolled, true);
+  assert.equal(finished, true);
+  assert.ok(maxAlpha < 34 * Math.PI / 180, `split-S alpha ${maxAlpha}`);
+  assert.ok(minPitch < -45 * Math.PI / 180, `split-S pitch ${minPitch}`);
 });
 
 test('realistic mode can overstress the fighter and normal mode does not', () => {

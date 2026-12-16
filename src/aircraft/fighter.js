@@ -5,6 +5,10 @@
 // full afterburner from running away past the envelope.
 // Clean stall is about 145 knots. Landing stall is about 128 knots.
 // Cruise is 420 knots, well above the light jet.
+// Pitch and roll damping are stiffer than on the slower airplanes. At
+// fighter speed a trainer-sized Cmq lets the nose run through the stall,
+// and the stall break then mushes the pull. The same gap in roll damping
+// winds a full-stick roll through inverted before a split-S can start.
 
 const KNOT = 0.514444;
 const wingArea = 17.2;
@@ -39,20 +43,20 @@ export const fighter = {
   cm0: 0.015,
   cmAlpha: -0.48,
   cmElevator: 0.78,
-  cmQ: -8,
+  cmQ: -220,
   cmStall: -0.18,
   cyBeta: -0.38,
   cyRudder: 0.09,
   clBeta: -0.07,
-  clAileron: 0.12,
+  clAileron: 0.18,
   clRudder: 0.006,
-  clP: -0.5,
+  clP: -1.6,
   clR: 0.04,
-  cnBeta: 0.08,
+  cnBeta: 0.14,
   cnAileron: -0.008,
   cnRudder: 0.06,
   cnP: -0.015,
-  cnR: -0.11,
+  cnR: -0.3,
   engine: 'jet',
   maxThrust: 72000,
   military: 0.8,

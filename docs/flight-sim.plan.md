@@ -768,6 +768,8 @@ The picture control defaults to Balanced. Sharp keeps the old cap of 2 device pi
 
 The fighter uses the same force build as the other airplanes. It is heavier, faster, and shorter-coupled: about 145 knots clean, 128 knots with landing flaps, and a 420 knot cruise that trims on military power. Detents 0 through 8 are that dry rating. Detents 9 and 10 are afterburner, and full afterburner exceeds weight at sea level. Wave drag comes in past Mach 0.82 so a level dash does not run away through the envelope. Realistic mode still breaks on a firm stall, spools the engine, and can end the flight on 9 G or on overspeed. The cockpit stays on the centerline behind a closed nose. S still pulls the nose up and W pushes it down.
 
+Pitch and roll damping on the fighter were light for its speed, so a held pull ran the nose through the stall and the break mushed it out, and a full-stick roll departed before a split-S could finish. Stiffer fighter damping lets a loop and a split-S complete from a normal entry. Flown too slow, it still stalls. The trainer, complex single, and light jet are unchanged.
+
 ## How to run what exists
 
 ```bash
