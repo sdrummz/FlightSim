@@ -327,6 +327,7 @@ function inputs() {
   return {
     aircraft,
     elevator: commandElevator(controls),
+    pitchStick: controls.elevator,
     detent: controls.detent,
     aileron: controls.aileron,
     rudder: controls.rudder,

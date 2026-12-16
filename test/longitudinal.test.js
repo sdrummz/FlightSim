@@ -146,7 +146,7 @@ test('a pitch pulse returns toward the trim attitude', () => {
     state = step(state, FIXED_DT, { ...cruise, elevator: trimmed.elevator + 0.25 });
     peakError = Math.max(peakError, Math.abs(pitchOf(state.attitude) - trimmed.pitch));
   }
-  assert.ok(peakError > 5 * Math.PI / 180, 'pulse moves the nose');
+  assert.ok(peakError > 2 * Math.PI / 180, 'pulse moves the nose');
 
   let closest = peakError;
   for (let i = 0; i < Math.round(8 / FIXED_DT); i += 1) {

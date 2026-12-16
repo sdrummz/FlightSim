@@ -39,6 +39,7 @@ function flyKey(aircraft, code, hold, fidelity, speed) {
     return {
       aircraft,
       elevator: commandElevator(controls),
+      pitchStick: controls.elevator,
       thrust: trimmed.thrust,
       flaps: 'clean',
       gearDown,
@@ -83,10 +84,91 @@ test('a half-second pitch key from cruise raises or lowers the nose without stal
   }
 });
 
-test('holding S from just above stall speed still stalls the wing', () => {
+function holdTrace(aircraft, code, seconds) {
+  const gearDown = aircraft.gearFixed !== false;
+  const trimmed = trim(
+    aircraft,
+    aircraft.cruiseSpeed,
+    aircraft.cruiseAltitude,
+    'clean',
+    gearDown,
+  );
+  let state = trimmed.state;
+  const keyboard = createKeyboard();
+  keyboard.controls.elevatorTrim = trimmed.elevator;
+  keyboard.controls.gearDown = gearDown;
+  keyboard.controls.brakes = 0;
+  keyDown(keyboard, code);
+  const start = pitchOf(state.attitude);
+  let maxAlpha = -Infinity;
+  let minAlpha = Infinity;
+  let early = start;
+  let lateMin = Infinity;
+  let lateMax = -Infinity;
+  let reversals = 0;
+  let lastSign = 0;
+  const steps = Math.round(seconds / FIXED_DT);
+  for (let i = 0; i < steps; i += 1) {
+    const controls = stepKeyboard(keyboard, FIXED_DT, aircraft);
+    const inputs = {
+      aircraft,
+      elevator: commandElevator(controls),
+      pitchStick: controls.elevator,
+      thrust: trimmed.thrust,
+      flaps: 'clean',
+      gearDown,
+      fidelity: 'normal',
+      aileron: 0,
+      rudder: 0,
+    };
+    const forces = longitudinalForces(state, aircraft, inputs);
+    maxAlpha = Math.max(maxAlpha, forces.alpha);
+    minAlpha = Math.min(minAlpha, forces.alpha);
+    const pitch = pitchOf(state.attitude);
+    if (i * FIXED_DT > 3.5 && i * FIXED_DT < 4.5) early = pitch;
+    if (i * FIXED_DT > 10) {
+      lateMin = Math.min(lateMin, pitch);
+      lateMax = Math.max(lateMax, pitch);
+      const rate = state.omega.y;
+      const sign = rate > 0.05 ? 1 : rate < -0.05 ? -1 : 0;
+      if (sign && lastSign && sign !== lastSign) reversals += 1;
+      if (sign) lastSign = sign;
+    }
+    state = step(state, FIXED_DT, inputs);
+  }
+  return {
+    early: early - start,
+    maxAlpha,
+    minAlpha,
+    lateSpan: lateMax - lateMin,
+    reversals,
+    crashed: Boolean(state.crashed),
+  };
+}
+
+test('a held pitch key settles or pulls steadily instead of porpoising', () => {
   for (const aircraft of airplanes) {
-    const result = flyKey(aircraft, 'KeyS', 4, 'normal', aircraft.stallSpeed * 1.3);
-    assert.equal(result.crashed, false, aircraft.id);
-    assert.equal(result.stalled, true, `${aircraft.id} alpha ${result.maxAlpha}`);
+    for (const code of ['KeyS', 'KeyW']) {
+      const trace = holdTrace(aircraft, code, 36);
+      const noseUp = code === 'KeyS';
+      assert.equal(trace.crashed, false, `${aircraft.id} ${code}`);
+      assert.ok(
+        noseUp ? trace.early > 4 * DEG : trace.early < -4 * DEG,
+        `${aircraft.id} ${code} early ${trace.early}`,
+      );
+      if (aircraft.pitchHold) {
+        assert.ok(trace.lateSpan < 8 * DEG, `${aircraft.id} ${code} span ${trace.lateSpan}`);
+        assert.equal(trace.reversals, 0, `${aircraft.id} ${code} reversals ${trace.reversals}`);
+        if (noseUp) {
+          assert.ok(trace.maxAlpha < aircraft.alphaStall + 2 * DEG, `${aircraft.id} alpha ${trace.maxAlpha}`);
+        } else {
+          assert.ok(trace.minAlpha > -aircraft.alphaStall - 2 * DEG, `${aircraft.id} alpha ${trace.minAlpha}`);
+        }
+      } else {
+        assert.ok(trace.reversals <= 1, `${aircraft.id} ${code} reversals ${trace.reversals}`);
+        assert.ok(Math.abs(trace.maxAlpha) < 40 * DEG, `${aircraft.id} alpha ${trace.maxAlpha}`);
+        assert.ok(Math.abs(trace.minAlpha) < 40 * DEG, `${aircraft.id} alpha ${trace.minAlpha}`);
+      }
+    }
   }
 });

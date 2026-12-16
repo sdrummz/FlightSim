@@ -31,11 +31,13 @@ export const jet = {
   speedbrake: 0.035,
   cm0: 0.02,
   cmAlpha: -0.42,
-  cmElevator: 0.85,
+  // Enough to rotate. A held stick seeks pitchHold instead of
+  // trimming the wing past the stall.
+  cmElevator: 0.45,
   cmQ: -9,
-  // Grows with the square of pitch rate, so a hard pull cannot snap
-  // through the stall. Negligible in the phugoid.
-  cmQQ: -25000,
+  cmQQ: -12000,
+  pitchSchedule: 80,
+  pitchHold: 14 * Math.PI / 180,
   cmStall: -0.16,
   cyBeta: -0.42,
   cyRudder: 0.1,
