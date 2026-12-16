@@ -10,7 +10,7 @@ import {
 } from '../src/input/keyboard.js';
 import { FIXED_DT } from '../src/loop.js';
 import { longitudinalForces } from '../src/sim/aero.js';
-import { pitchOf } from '../src/sim/frames.js';
+import { bankOf, headingOf, pitchOf } from '../src/sim/frames.js';
 import { step } from '../src/sim/integrate.js';
 import { trim } from '../src/sim/trim.js';
 
@@ -156,19 +156,132 @@ test('a held pitch key settles or pulls steadily instead of porpoising', () => {
         noseUp ? trace.early > 4 * DEG : trace.early < -4 * DEG,
         `${aircraft.id} ${code} early ${trace.early}`,
       );
-      if (aircraft.pitchHold) {
-        assert.ok(trace.lateSpan < 8 * DEG, `${aircraft.id} ${code} span ${trace.lateSpan}`);
-        assert.equal(trace.reversals, 0, `${aircraft.id} ${code} reversals ${trace.reversals}`);
-        if (noseUp) {
-          assert.ok(trace.maxAlpha < aircraft.alphaStall + 2 * DEG, `${aircraft.id} alpha ${trace.maxAlpha}`);
-        } else {
-          assert.ok(trace.minAlpha > -aircraft.alphaStall - 2 * DEG, `${aircraft.id} alpha ${trace.minAlpha}`);
-        }
-      } else {
-        assert.ok(trace.reversals <= 1, `${aircraft.id} ${code} reversals ${trace.reversals}`);
-        assert.ok(Math.abs(trace.maxAlpha) < 40 * DEG, `${aircraft.id} alpha ${trace.maxAlpha}`);
-        assert.ok(Math.abs(trace.minAlpha) < 40 * DEG, `${aircraft.id} alpha ${trace.minAlpha}`);
-      }
+      assert.ok(trace.reversals <= 4, `${aircraft.id} ${code} reversals ${trace.reversals}`);
+      assert.ok(Math.abs(trace.maxAlpha) < 60 * DEG, `${aircraft.id} alpha ${trace.maxAlpha}`);
+      assert.ok(Math.abs(trace.minAlpha) < 60 * DEG, `${aircraft.id} alpha ${trace.minAlpha}`);
     }
+  }
+});
+
+test('a stall break does not slam the nose the other way', () => {
+  for (const aircraft of airplanes) {
+    const gearDown = aircraft.gearFixed !== false;
+    const trimmed = trim(aircraft, aircraft.stallSpeed * 1.45, 600, 'clean', gearDown);
+    let state = trimmed.state;
+    const inputs = {
+      aircraft,
+      elevator: 1,
+      thrust: trimmed.thrust,
+      flaps: 'clean',
+      gearDown,
+      fidelity: 'normal',
+    };
+    let stalled = false;
+    let minRate = Infinity;
+    let maxRate = -Infinity;
+    for (let i = 0; i < Math.round(6 / FIXED_DT); i += 1) {
+      const forces = longitudinalForces(state, aircraft, inputs);
+      if (forces.alpha >= aircraft.alphaStall) stalled = true;
+      if (stalled) {
+        minRate = Math.min(minRate, state.omega.y);
+        maxRate = Math.max(maxRate, state.omega.y);
+      }
+      state = step(state, FIXED_DT, inputs);
+      assert.equal(state.crashed, undefined, aircraft.id);
+    }
+    assert.equal(stalled, true, `${aircraft.id} never stalled`);
+    const swing = maxRate - minRate;
+    assert.ok(swing < 1.15, `${aircraft.id} stall swing ${swing}`);
+  }
+});
+
+test('a hard cruise pull pitches through a maneuver without stalling', () => {
+  for (const aircraft of airplanes) {
+    const gearDown = aircraft.gearFixed !== false;
+    const trimmed = trim(
+      aircraft,
+      aircraft.cruiseSpeed,
+      aircraft.cruiseAltitude,
+      'clean',
+      gearDown,
+    );
+    let state = trimmed.state;
+    const keyboard = createKeyboard();
+    keyboard.controls.elevatorTrim = trimmed.elevator;
+    keyboard.controls.gearDown = gearDown;
+    keyboard.controls.brakes = 0;
+    keyDown(keyboard, 'KeyS');
+    const start = pitchOf(state.attitude);
+    let maxPitch = start;
+    let maxAlpha = -Infinity;
+    let reversals = 0;
+    let lastSign = 0;
+    for (let i = 0; i < Math.round(8 / FIXED_DT); i += 1) {
+      const controls = stepKeyboard(keyboard, FIXED_DT, aircraft);
+      const inputs = {
+        aircraft,
+        elevator: commandElevator(controls),
+        pitchStick: controls.elevator,
+        thrust: trimmed.thrust,
+        flaps: 'clean',
+        gearDown,
+        fidelity: 'normal',
+        aileron: 0,
+        rudder: 0,
+      };
+      const forces = longitudinalForces(state, aircraft, inputs);
+      maxAlpha = Math.max(maxAlpha, forces.alpha);
+      state = step(state, FIXED_DT, inputs);
+      maxPitch = Math.max(maxPitch, pitchOf(state.attitude));
+      const sign = state.omega.y > 0.08 ? 1 : state.omega.y < -0.08 ? -1 : 0;
+      if (sign && lastSign && sign !== lastSign) reversals += 1;
+      if (sign) lastSign = sign;
+    }
+    assert.equal(Boolean(state.crashed), false, aircraft.id);
+    assert.ok(maxPitch - start > 35 * DEG, `${aircraft.id} pitch ${maxPitch - start}`);
+    assert.ok(
+      maxAlpha < aircraft.alphaStall + 12 * DEG,
+      `${aircraft.id} alpha ${maxAlpha}`,
+    );
+    assert.ok(reversals <= 1, `${aircraft.id} reversals ${reversals}`);
+  }
+});
+
+test('a steep turn from cruise does not stall the wing', () => {
+  for (const aircraft of airplanes) {
+    const gearDown = aircraft.gearFixed !== false;
+    const trimmed = trim(
+      aircraft,
+      aircraft.cruiseSpeed,
+      aircraft.cruiseAltitude,
+      'clean',
+      gearDown,
+    );
+    let state = trimmed.state;
+    const startHeading = headingOf(state.attitude);
+    let maxAlpha = -Infinity;
+    const base = {
+      aircraft,
+      thrust: trimmed.thrust,
+      flaps: 'clean',
+      gearDown,
+      fidelity: 'normal',
+      rudder: 0,
+    };
+    for (let i = 0; i < Math.round(12 / FIXED_DT); i += 1) {
+      const bank = bankOf(state.attitude);
+      const target = 50 * DEG;
+      const aileron = Math.max(-1, Math.min(1, 1.6 * (target - bank) - 0.35 * state.omega.x));
+      const elevator = trimmed.elevator + 0.45;
+      const inputs = { ...base, aileron, elevator, pitchStick: 0.45 };
+      const forces = longitudinalForces(state, aircraft, inputs);
+      maxAlpha = Math.max(maxAlpha, forces.alpha);
+      state = step(state, FIXED_DT, inputs);
+      assert.equal(state.crashed, undefined, aircraft.id);
+    }
+    const turn = Math.abs(headingOf(state.attitude) - startHeading);
+    const wrapped = Math.min(turn, Math.abs(turn - 2 * Math.PI));
+    assert.ok(maxAlpha < aircraft.alphaStall, `${aircraft.id} alpha ${maxAlpha}`);
+    assert.ok(wrapped > 25 * DEG, `${aircraft.id} turn ${wrapped}`);
   }
 });

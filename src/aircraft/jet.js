@@ -31,13 +31,11 @@ export const jet = {
   speedbrake: 0.035,
   cm0: 0.02,
   cmAlpha: -0.42,
-  // Enough to rotate. A held stick seeks pitchHold instead of
-  // trimming the wing past the stall.
-  cmElevator: 0.45,
+  // Full aft trims near the stall. Cruise softens through pitchSchedule.
+  cmElevator: 0.38,
   cmQ: -9,
   cmQQ: -12000,
-  pitchSchedule: 80,
-  pitchHold: 14 * Math.PI / 180,
+  pitchSchedule: 95,
   cmStall: -0.16,
   cyBeta: -0.42,
   cyRudder: 0.1,

@@ -219,9 +219,11 @@ test('realistic jet thrust lags the detent and normal thrust does not', () => {
 test('arcade softens the stall and pulls sideslip out, and realistic breaks harder', () => {
   const over = jet.alphaStall + 6 * Math.PI / 180;
   const soft = liftCoefficient(jet, over, 0, 0, 'clean', FIDELITY.arcade);
-  const broken = liftCoefficient(jet, over, 0, 0, 'clean', FIDELITY.normal);
+  const mush = liftCoefficient(jet, over, 0, 0, 'clean', FIDELITY.normal);
   assert.ok(soft > jet.clMax * 0.9, `soft ${soft}`);
-  assert.ok(broken < jet.clMax * 0.7, `broken ${broken}`);
+  assert.ok(mush > jet.clMax * 0.85, `mush ${mush}`);
+  const dumped = liftCoefficient(jet, jet.alphaStall + 14 * Math.PI / 180, 0, 0, 'clean', FIDELITY.normal);
+  assert.ok(dumped < jet.clMax * 0.8, `dumped ${dumped}`);
 
   const firm = pitchingCoefficient(trainer, over, 0, 0, 'clean', FIDELITY.realistic);
   const plain = pitchingCoefficient(trainer, over, 0, 0, 'clean', FIDELITY.normal);

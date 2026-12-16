@@ -7,8 +7,8 @@
 // Cruise is 420 knots, well above the light jet.
 // Roll damping is stiffer than on the slower airplanes. A light roll
 // damper winds a full-stick roll through inverted before a split-S can
-// start. Pitch is held at the stall by the capture spring, with enough
-// damping to finish a loop and not enough to freeze the nose.
+// start. Pitch damping is enough to finish a loop without freezing the
+// nose. The stall is a mush, so a hard pull can keep flying.
 
 const KNOT = 0.514444;
 const wingArea = 17.2;
@@ -42,13 +42,16 @@ export const fighter = {
   speedbrake: 0.045,
   cm0: 0.015,
   cmAlpha: -0.48,
-  // Sized with the stall capture so a pull holds the stall angle
-  // instead of running through it. The old, much larger value needed
-  // a very heavy Cmq, and that damping then refused to loop once the
-  // elevator was brought back to the wing.
+  // Sized so a pull can loop without sitting on a slammed stall break.
   cmElevator: 0.4,
   cmQ: -36,
   cmQQ: -25000,
+  // Full stick at cruise is a high-G pull. Faster than this, the
+  // elevator is still nearly full; the load-factor command is what
+  // keeps a hard pull from slamming the stall.
+  pitchSchedule: 220,
+  pitchG: 4.5,
+  pitchCeil: 1.1,
   cmStall: -0.18,
   cyBeta: -0.38,
   cyRudder: 0.09,

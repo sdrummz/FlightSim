@@ -30,13 +30,11 @@ export const complex = {
   cdGear: 0.02,
   cm0: 0.025,
   cmAlpha: -0.58,
-  // Enough to rotate and to reach a 1G stall. A held stick is
-  // limited by pitchHold, not by this moment.
+  // Full aft trims near the stall. Cruise softens through pitchSchedule.
   cmElevator: 0.48,
   cmQ: -12,
   cmQQ: -8000,
-  pitchSchedule: 38,
-  pitchHold: 16 * Math.PI / 180,
+  pitchSchedule: 55,
   cmStall: -0.22,
   cyBeta: -0.48,
   cyRudder: 0.14,

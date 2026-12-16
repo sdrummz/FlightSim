@@ -18,8 +18,13 @@ export function gearLabel(gearDown) {
 // Below this airspeed the flow angle is not a useful stall signal.
 const STALL_HORN_SPEED = 12;
 
+// The horn waits a couple of degrees past CLmax so a hard pull or a
+// steep turn can use the wing. A 1G stall still lights it once the
+// nose has mushed through.
+const STALL_HORN_MARGIN = 2.5 * Math.PI / 180;
+
 export function isStalled(alpha, alphaStall, airspeed) {
-  return airspeed >= STALL_HORN_SPEED && alpha >= alphaStall;
+  return airspeed >= STALL_HORN_SPEED && alpha >= alphaStall + STALL_HORN_MARGIN;
 }
 
 // Nose up moves the horizon down. The offset is in the same units as halfHeight.

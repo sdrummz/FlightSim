@@ -772,7 +772,11 @@ Pitch and roll damping on the fighter were light for its speed, so a held pull r
 
 ## Follow-on: a held stick settles
 
-Full aft used to trim near 90° of angle of attack. The wing sat stalled, the nose broke, and the dive zoomed into the next stall. On the trainer, complex, and jet, a wings-level stick now seeks a pitch attitude and parks just short of the stall, so a held S or W settles instead of porpoising. A half-second press still moves the nose and does not stall. Inverted, that hold is off, so a split-S still finishes. The fighter has no attitude hold: a held pull remains the loop. Trim steps stay 0.005. S pulls the nose up and W pushes it down.
+Full aft used to trim near 90° of angle of attack. The wing sat stalled, the nose broke, and the dive zoomed into the next stall. Elevator authority was brought back so full aft trims near the stall, and a cruise stick is speed-scheduled.
+
+## Follow-on: stall is a mush, not a slam
+
+The stall capture was slamming the nose the instant the wing reached CLmax, so a hard pull, a steep turn, or a loop felt like a stall and then a jolt. Lift now stays near the peak for several degrees past the stall, and the restoring moment is gentle. A deep stall still unloads. Full stick on the scheduled airplanes is a few-G pull that keeps pitching through a loop or a steep turn; it does not freeze the nose or snap into a stall. The stall horn waits a couple of degrees so a maneuver can use the wing. Trim steps stay 0.005. S pulls the nose up and W pushes it down.
 
 ## How to run what exists
 
