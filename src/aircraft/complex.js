@@ -32,6 +32,9 @@ export const complex = {
   cmAlpha: -0.58,
   cmElevator: 1.05,
   cmQ: -12,
+  // Grows with the square of pitch rate, so a hard pull cannot snap
+  // through the stall. Negligible in the phugoid.
+  cmQQ: -14000,
   cmStall: -0.22,
   cyBeta: -0.48,
   cyRudder: 0.14,

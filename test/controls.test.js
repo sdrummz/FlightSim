@@ -3,6 +3,7 @@ import test from 'node:test';
 import { trainer } from '../src/aircraft/trainer.js';
 import {
   DETENT_REPEAT,
+  PITCH_RATE,
   SURFACE_RATE,
   SURFACE_RETURN,
   TRIM_STEP,
@@ -75,21 +76,24 @@ test('flaps cycle clean, takeoff, landing, and back to clean', () => {
 test('S pulls the nose up, W pushes it down, and release springs back faster than it moves out', () => {
   const keyboard = createKeyboard();
   hold(keyboard, 'KeyS', 0.4);
+  assert.ok(Math.abs(keyboard.controls.elevator - PITCH_RATE * 0.4) < 1e-9);
+  assert.ok(keyboard.controls.elevator < 0.5);
+  hold(keyboard, 'KeyS', 0.6);
   assert.ok(Math.abs(keyboard.controls.elevator - 1) < 1e-9);
-  assert.equal(SURFACE_RATE * 0.4, 1);
   keyUp(keyboard, 'KeyS');
   const before = keyboard.controls.elevator;
   hold(keyboard, 'unused', 0);
   stepKeyboard(keyboard, 0.1, trainer);
   const returned = before - keyboard.controls.elevator;
-  assert.ok(returned > SURFACE_RATE * 0.1);
+  assert.ok(returned > PITCH_RATE * 0.1);
   assert.equal(SURFACE_RETURN, 4);
   for (let i = 0; i < Math.round(0.2 / FIXED_DT); i += 1) stepKeyboard(keyboard, FIXED_DT, trainer);
   assert.ok(Math.abs(keyboard.controls.elevator) < 1e-9);
 
   const push = createKeyboard();
   hold(push, 'KeyW', 0.2);
-  assert.ok(push.controls.elevator < -0.4);
+  assert.ok(Math.abs(push.controls.elevator - (-PITCH_RATE * 0.2)) < 1e-9);
+  assert.ok(push.controls.elevator < -0.15);
   keyUp(push, 'KeyW');
   hold(push, 'unused', 0.3);
   assert.ok(Math.abs(push.controls.elevator) < 1e-6);

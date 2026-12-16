@@ -5,6 +5,7 @@ import { trainer } from '../src/aircraft/trainer.js';
 import { createGamepad, readPad, stickAxis } from '../src/input/gamepad.js';
 import {
   DETENT_REPEAT,
+  PITCH_RATE,
   SURFACE_RATE,
   createKeyboard,
   keyDown,
@@ -37,9 +38,12 @@ test('the stick deadzone is quiet and full deflection flies the same axes', () =
   const keyboard = createKeyboard();
   frames(gamepad, keyboard, 0.5, raw([1, 1]));
   assert.ok(keyboard.controls.aileron > 0.9);
-  assert.ok(keyboard.controls.elevator > 0.9);
   const traveled = SURFACE_RATE * 0.5;
   assert.ok(keyboard.controls.aileron <= traveled + 0.02);
+  assert.ok(Math.abs(keyboard.controls.elevator - PITCH_RATE * 0.5) < 0.02);
+  assert.ok(keyboard.controls.elevator < 0.7);
+  frames(gamepad, keyboard, 0.5, raw([1, 1]));
+  assert.ok(keyboard.controls.elevator > 0.9);
 
   const centered = createKeyboard();
   frames(createGamepad(), centered, 0.5, raw([0.05, -0.05]));

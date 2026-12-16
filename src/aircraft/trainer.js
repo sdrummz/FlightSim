@@ -32,6 +32,9 @@ export const trainer = {
   cmAlpha: -0.72,
   cmElevator: 1.15,
   cmQ: -14,
+  // Grows with the square of pitch rate, so a hard pull cannot snap
+  // through the stall. Negligible in the phugoid.
+  cmQQ: -10000,
   cmStall: -0.18,
   cyBeta: -0.55,
   cyRudder: 0.12,
