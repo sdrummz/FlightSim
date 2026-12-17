@@ -4,11 +4,10 @@ import { engineThrust, thrustFraction } from './propulsion.js';
 import { fidelityOf } from './fidelity.js';
 import { flapSetting } from './flaps.js';
 
-const STALL_FADE = 8 * Math.PI / 180;
-// Restoring moment per radian past the stall. Full aft stick used to
-// trim near 90° of alpha, the wing sat stalled, and the nose flopped.
-// This spring meets the stick just past the stall instead.
-const STALL_CAPTURE = 12;
+const STALL_FADE = 12 * Math.PI / 180;
+// Lift stays near the peak across this fraction of STALL_FADE, then
+// falls. A hard pull mushes instead of dumping the wing.
+const STALL_MUSH = 0.35;
 
 export function airflow(state, world = null) {
   const windNed = world?.wind ?? { x: 0, y: 0, z: 0 };
@@ -55,12 +54,12 @@ export function liftCoefficient(aircraft, alpha, elevator, qHat, flaps = 'clean'
 
   const sign = alpha >= 0 ? 1 : -1;
   const depth = (Math.abs(alpha) - stall) / STALL_FADE;
-  const drop = Math.max(0, Math.min(1, depth));
+  const drop = Math.max(0, Math.min(1, (depth - STALL_MUSH) / (1 - STALL_MUSH)));
   const peak = aircraft.cl0
     + aircraft.clAlpha * sign * stall
     + aircraft.clElevator * elevator
     + deltas.cl;
-  const fallen = peak * (1 - 0.55 * drop);
+  const fallen = peak * (1 - 0.4 * drop);
   return fallen + aircraft.clQ * qHat;
 }
 
@@ -124,27 +123,103 @@ export function pitchingCoefficient(aircraft, alpha, elevator, qHat, flaps = 'cl
     // Negligible in the phugoid, and it opposes only a fast pitch rate.
     + (aircraft.cmQQ ?? 0) * qHat * Math.abs(qHat);
   if (fidelity?.extraPitchDamping) cm += aircraft.cmQ * 0.8 * qHat;
-  // The spring starts a few degrees before the stall so a zoom is
-  // already being checked when the wing lets go, then rises steeply
-  // past it. A kink exactly at the stall buzzes the nose.
-  const lead = 1.2 * Math.PI / 180;
-  const past = Math.abs(alpha) - (aircraft.alphaStall - lead);
+  // The spring starts at the stall, not before it. Starting early made
+  // a hard pull feel stalled while the wing was still flying. Past the
+  // stall it rises slowly, so the nose mushes instead of slamming.
+  const past = Math.abs(alpha) - aircraft.alphaStall;
   if (past > 0) {
     const sign = alpha >= 0 ? 1 : -1;
-    const firm = fidelity?.stall === 'firm' ? 1.2 : fidelity?.stall === 'soft' ? 0.45 : 1;
-    const toe = Math.min(past, lead);
-    const wall = Math.max(0, past - lead);
-    cm -= sign * firm * ((0.45 * toe * toe) / lead + STALL_CAPTURE * wall);
-    const depth = wall / STALL_FADE;
-    cm += aircraft.cmQ * (1.5 + 8 * Math.min(1, depth)) * qHat;
+    const firm = fidelity?.stall === 'firm' ? 1.35 : fidelity?.stall === 'soft' ? 0.4 : 1;
+    const depth = past / STALL_FADE;
+    // Gentle next to the stall so a pull mushes; cubic so a deep stall
+    // still unloads instead of hanging.
+    cm -= sign * firm * (0.28 * past + 1.6 * past * past + 22 * past * past * past);
+    cm += aircraft.cmQ * (0.55 + 1.1 * Math.min(1, depth)) * qHat;
     if (fidelity?.stall !== 'soft') {
-      const rise = Math.min(1, Math.max(0, depth - 0.35));
+      const rise = Math.min(1, Math.max(0, depth - STALL_MUSH));
       cm += aircraft.cmStall * rise * firm * sign;
     }
-    const wash = Math.abs(aircraft.cmElevator) * Math.min(1.2, Math.max(0, depth - 0.35)) * firm;
+    const wash = Math.abs(aircraft.cmElevator) * Math.min(1, Math.max(0, depth - STALL_MUSH)) * firm;
     cm -= sign * wash;
   }
   return cm;
+}
+
+const STICK_MANEUVER = 0.55;
+const ALPHA_MUSH = 1.2 * Math.PI / 180;
+const GRAVITY_SI = 9.80665;
+
+// Full stick on a scheduled airplane is a load-factor pull, not a trim
+// angle. Alpha is held just into the stall mush so a loop or a steep
+// turn can use the wing. Pitch rate is fed forward from that load so
+// the nose keeps coming around instead of freezing. Below about 1.05
+// Vs the ordinary stall moment takes over. Brief presses stay on the
+// aero elevator.
+function maneuverPitchMoment(aircraft, state, flow, pitchStick, qbar, aeroMomentY) {
+  const stick = Number.isFinite(pitchStick) ? pitchStick : null;
+  if (!aircraft.pitchSchedule || stick == null || Math.abs(stick) <= STICK_MANEUVER) {
+    return aeroMomentY;
+  }
+  const authority = Math.min(1, (Math.abs(stick) - STICK_MANEUVER) / (1 - STICK_MANEUVER));
+  const stallSpeed = Math.max(aircraft.stallSpeed, 1);
+  const flying = Math.min(1, Math.max(0, (flow.speed / stallSpeed - 1.05) / 0.25));
+  const alphaCap = aircraft.alphaStall + ALPHA_MUSH;
+  const past = Math.abs(flow.alpha) - aircraft.alphaStall;
+  const attached = past <= 6 * Math.PI / 180
+    ? 1
+    : past >= 12 * Math.PI / 180
+      ? 0
+      : 1 - (past - 6 * Math.PI / 180) / (6 * Math.PI / 180);
+  const blend = authority * flying * attached;
+  if (blend <= 0) return aeroMomentY;
+
+  const nExtra = aircraft.pitchG ?? 1.6;
+  let nCmd = 1 + Math.sign(stick) * nExtra * authority;
+  const nCeil = (aircraft.pitchCeil ?? 0.55) * (flow.speed / stallSpeed) * (flow.speed / stallSpeed);
+  nCmd = Math.max(-nCeil, Math.min(nCeil, nCmd));
+  // Only a nose-up zoom eases. A dive with the stick back still pulls,
+  // which is what a split-S and a dive recovery need.
+  const pitch = pitchOf(state.attitude);
+  const steep = stick > 0
+    ? Math.min(1, Math.max(0, (pitch - 48 * Math.PI / 180) / (28 * Math.PI / 180)))
+    : 0;
+  nCmd *= (1 - 0.7 * steep);
+  const clCmd = nCmd * aircraft.mass * GRAVITY_SI / Math.max(qbar * aircraft.wingArea, 1);
+  const alphaCmd = Math.max(-alphaCap, Math.min(alphaCap, (clCmd - aircraft.cl0) / aircraft.clAlpha));
+  const nAvail = (aircraft.cl0 + aircraft.clAlpha * alphaCmd)
+    * qbar * aircraft.wingArea
+    / Math.max(aircraft.mass * GRAVITY_SI, 1);
+  const onWing = Math.abs(flow.alpha) <= alphaCap + 2 * Math.PI / 180;
+  const qFf = onWing
+    ? Math.sign(stick) * Math.max(0.25, Math.abs(nAvail)) * GRAVITY_SI / Math.max(flow.speed, 28)
+    : 0;
+  const alphaErr = Math.max(-0.14, Math.min(0.14, alphaCmd - flow.alpha));
+  const qDot = 14 * alphaErr + 6 * (qFf - state.omega.y);
+  const commanded = aircraft.inertia.y * qDot;
+  return aeroMomentY * (1 - blend) + commanded * blend;
+}
+
+// Below stall speed the dynamic pressure cannot drop a hanging nose, so
+// a zoom that runs out of energy would sit in a tailslide and snap. This
+// weathervanes angle of attack back toward the flight path only while
+// crawling, which is the mushy break instead of a jolt.
+function slowAlphaAlign(aircraft, state, flow, momentY) {
+  if (flow.speed < 3) return momentY;
+  if (Math.abs(flow.alpha) <= aircraft.alphaStall) return momentY;
+  const limit = Math.max(aircraft.stallSpeed, 1) * 1.25;
+  if (!(flow.speed < limit)) return momentY;
+  const fade = 1 - flow.speed / limit;
+  const alpha = Math.max(-0.55, Math.min(0.55, flow.alpha));
+  return momentY + aircraft.inertia.y * fade * (-6.5 * alpha - 3.2 * state.omega.y);
+}
+
+function slowSteepBreak(aircraft, state, flow, momentY) {
+  const pitch = pitchOf(state.attitude);
+  const vs = Math.max(aircraft.stallSpeed, 1);
+  if (flow.speed >= vs * 0.9 || pitch < 40 * Math.PI / 180) return momentY;
+  const fade = Math.min(1, (vs * 0.9 - flow.speed) / (0.3 * vs));
+  const steep = Math.min(1, (pitch - 40 * Math.PI / 180) / (30 * Math.PI / 180));
+  return momentY - aircraft.inertia.y * fade * steep * (1.2 * Math.sign(pitch) + 2.4 * state.omega.y);
 }
 
 // Wind-axis lift and drag, rotated into body axes.
@@ -209,26 +284,7 @@ export function longitudinalForces(state, aircraft, inputs = {}, world = null) {
   const cl = liftCoefficient(aircraft, flow.alpha, elevator, qHat, flaps, fidelity) * effect.lift;
   const mach = machNumber(speed, air.temperature);
   const cd = dragCoefficient(aircraft, cl, flow.alpha, flaps, gearDown, effect.induced, speedbrake, mach);
-  let cm = pitchingCoefficient(aircraft, flow.alpha, elevator, qHat, flaps, fidelity);
-  // A wings-level stick commands a pitch attitude. Aero alpha trim alone
-  // cannot: the same angle of attack is a steady climb at one speed and
-  // a zoom that stalls at another, and that zoom is the porpoise. The
-  // spring is keyed off the pilot's stick, not the trimmed elevator, so
-  // a hands-off phugoid is unchanged. Inverted, it stays off so a
-  // split-S can finish.
-  const stick = Number.isFinite(inputs.pitchStick) ? inputs.pitchStick : null;
-  if (aircraft.pitchHold && stick != null && !inverted && Math.abs(stick) > 0.08) {
-    const authority = Math.min(1, (Math.abs(stick) - 0.08) / 0.55);
-    const target = Math.sign(stick) * authority * aircraft.pitchHold;
-    const error = target - pitchOf(state.attitude);
-    cm += authority * 14 * error;
-    cm += aircraft.cmQ * 16 * authority * qHat;
-    // Park just short of the stall. A slow level deceleration can still
-    // reach it, because that path has no stick spring. A held key should
-    // sit on the edge instead of breaking and zooming again.
-    const margin = Math.abs(flow.alpha) - (aircraft.alphaStall - 1.5 * Math.PI / 180);
-    if (margin > 0) cm -= Math.sign(flow.alpha) * authority * 10 * margin;
-  }
+  const cm = pitchingCoefficient(aircraft, flow.alpha, elevator, qHat, flaps, fidelity);
   const lateral = lateralCoefficients(aircraft, flow.beta, aileron, rudder, pHat, rHat, fidelity);
   const qbar = 0.5 * air.density * speed * speed;
   const lift = qbar * aircraft.wingArea * cl;
@@ -259,13 +315,9 @@ export function longitudinalForces(state, aircraft, inputs = {}, world = null) {
     moment.y += gyro * state.omega.z;
     moment.z -= gyro * state.omega.y;
   }
-  // Propeller effects bank a sustained climb. While the pilot is holding
-  // the nose and not commanding roll, ease the wings back toward level so
-  // the climb does not wind into a spiral.
-  if (aircraft.pitchHold && stick != null && !inverted && Math.abs(stick) > 0.4 && Math.abs(aileron) < 0.15) {
-    const bank = bankOf(state.attitude);
-    moment.x += qbar * aircraft.wingArea * aircraft.wingSpan * (-0.1 * bank - 0.18 * pHat);
-  }
+  moment.y = maneuverPitchMoment(aircraft, state, flow, inputs.pitchStick, qbar, moment.y);
+  moment.y = slowAlphaAlign(aircraft, state, flow, moment.y);
+  moment.y = slowSteepBreak(aircraft, state, flow, moment.y);
   return {
     force,
     moment,

@@ -50,8 +50,9 @@ test('panel labels and the horizon follow the sim state', () => {
 });
 
 test('the stall horn follows the stall light and stays silent while paused', () => {
-  assert.equal(isStalled(trainer.alphaStall, trainer.alphaStall, 30), true);
-  assert.equal(isStalled(trainer.alphaStall, trainer.alphaStall, 5), false);
+  assert.equal(isStalled(trainer.alphaStall, trainer.alphaStall, 30), false);
+  assert.equal(isStalled(trainer.alphaStall + 3 * Math.PI / 180, trainer.alphaStall, 30), true);
+  assert.equal(isStalled(trainer.alphaStall + 3 * Math.PI / 180, trainer.alphaStall, 5), false);
   assert.equal(isStalled(trainer.alphaStall - 0.01, trainer.alphaStall, 30), false);
   assert.equal(hornShouldPlay(true, false), true);
   assert.equal(hornShouldPlay(true, true), false);
